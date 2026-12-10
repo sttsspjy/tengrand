@@ -1,20 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chapters, profile } from "@/content/profile";
 import BreatheLink from "./BreatheLink";
-import { lenisRef } from "./state";
+import { glideTo } from "./state";
 import s from "../monolith.module.css";
 
 export default function Contact() {
   const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
   const { email, github } = profile.contact;
 
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // "Copied" shows for 1.8 s after the latest click.
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(email);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
       window.location.href = `mailto:${email}`;
     }
@@ -22,8 +27,8 @@ export default function Contact() {
 
   return (
     <section tabIndex={-1} id="contact" className={`${s.act2} ${s.section} ${s.contact}`} aria-labelledby="mn-contact-h">
-      <header className={`${s.grid} ${s.secHead}`} data-plane data-ax="-24" data-ay="-20" data-dz="300">
-        <h2 id="mn-contact-h" className={s.secTitle}>
+      <header className={`${s.grid} ${s.secHead}`}>
+        <h2 id="mn-contact-h" className={s.secTitle} data-head>
           {chapters.contact}
         </h2>
       </header>
@@ -35,9 +40,12 @@ export default function Contact() {
       <div className={`${s.grid} ${s.contactRow}`}>
         <div className={s.contactCell}>
           <span className={s.label}>Email</span>
-          <button type="button" className={s.textBtn} onClick={copy} aria-live="polite">
+          <button type="button" className={s.textBtn} onClick={copy}>
             {copied ? "Copied" : "Copy address"}
           </button>
+          <span className={s.srOnly} role="status" aria-live="polite">
+            {copied ? "Copied" : ""}
+          </span>
         </div>
         <div className={s.contactCell}>
           <span className={s.label}>GitHub</span>
@@ -51,10 +59,10 @@ export default function Contact() {
 }
 
 export function Footer() {
-  // Scrolls back to the top and hands keyboard focus to the first link there.
+  // Scrolls back to the top, clears the section from the URL and hands keyboard focus to the first link there.
   const restart = () => {
-    if (lenisRef.current) lenisRef.current.scrollTo(0, { duration: 3.2 });
-    else window.scrollTo(0, 0);
+    glideTo(0);
+    history.replaceState(null, "", window.location.pathname + window.location.search);
     document.querySelector<HTMLElement>("[data-brand]")?.focus({ preventScroll: true });
   };
 
@@ -64,9 +72,11 @@ export function Footer() {
         © {profile.year} {profile.name}
       </span>
       <span className={`${s.footSmall} ${s.footMid}`}>{profile.role}</span>
-      <button type="button" className={s.restart} onClick={restart}>
-        <span className={s.restartText}>{chapters.restart}</span>
-      </button>
+      <div className={s.restartRow}>
+        <button type="button" className={s.restart} onClick={restart}>
+          {chapters.restart}
+        </button>
+      </div>
     </footer>
   );
 }

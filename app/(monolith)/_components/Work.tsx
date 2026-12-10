@@ -5,17 +5,20 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { chapters, projects } from "@/content/profile";
 import s from "../monolith.module.css";
 
-// One full-height spread per project in natural vertical scroll.
+// One spread per project in natural vertical scroll.
 export default function Work() {
   const root = useRef<HTMLElement>(null);
 
   // Sets --pname so the longest project name fills the text column on one line; every name shares that size.
+  // A changed size moves every scroll mark below it, so ScrollTrigger re-measures once the size has stopped changing.
   useLayoutEffect(() => {
     const el = root.current!;
     const names = Array.from(el.querySelectorAll<HTMLElement>("[data-pname]"));
     const column = names[0]?.closest<HTMLElement>("[data-plane]");
     if (!column) return;
     let raf = 0;
+    let timer = 0;
+    let alive = true;
     let last = "";
     const fit = () => {
       cancelAnimationFrame(raf);
@@ -26,24 +29,27 @@ export default function Work() {
         el.style.setProperty("--pname", size || last);
         if (size && size !== last) {
           last = size;
-          ScrollTrigger.refresh();
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => ScrollTrigger.refresh(), 220);
         }
       });
     };
     fit();
-    document.fonts?.ready.then(fit);
+    document.fonts?.ready.then(() => alive && fit());
     const ro = new ResizeObserver(fit);
     ro.observe(column);
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
       ro.disconnect();
     };
   }, []);
 
   return (
     <section tabIndex={-1} id="projects" ref={root} className={`${s.act1} ${s.section}`} aria-labelledby="mn-work-h">
-      <header className={`${s.grid} ${s.secHead}`} data-plane data-ax="26" data-ay="12" data-dz="260">
-        <h2 id="mn-work-h" className={s.secTitle}>
+      <header className={`${s.grid} ${s.secHead} ${s.workHead}`}>
+        <h2 id="mn-work-h" className={s.secTitle} data-head>
           {chapters.work}
         </h2>
       </header>

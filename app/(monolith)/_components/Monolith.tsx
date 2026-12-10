@@ -1,21 +1,21 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, type MouseEvent } from "react";
+import { Component, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
 import Lenis from "lenis";
 import { chapters, profile } from "@/content/profile";
-import { scene, lenisRef } from "./state";
+import { scene, lenisRef, glideTo, WHEEL_FROM, WHEEL_TO } from "./state";
 import { startDirector } from "./director";
 import Hero from "./Hero";
 import About from "./About";
 import Capabilities from "./Capabilities";
 import Work from "./Work";
 import Contact, { Footer } from "./Contact";
-import { Close, Ring } from "./Transit";
+import { Ring } from "./Transit";
 import s from "../monolith.module.css";
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
@@ -29,23 +29,164 @@ const NAV = [
   [chapters.contact, "#contact"],
 ] as const;
 
-// Story range in which the sculpture is the wheel and a mouse drag on it scrolls the page.
-const WHEEL_FROM = 4.6;
-const WHEEL_TO = 6.4;
+const INTERACTIVE = "a, button, input, textarea, select, label";
 
-const INTERACTIVE = "a, button, input, textarea, select, label, [data-nodrag]";
+// Renders nothing in place of a child that throws (WebGL unavailable), so the page stays usable without it.
+class Quiet extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onFail();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+// True when the point lies inside a line box of selectable text.
+const onText = (x: number, y: number) => {
+  const doc = document as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node } | null;
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+  };
+  const node = doc.caretPositionFromPoint
+    ? doc.caretPositionFromPoint(x, y)?.offsetNode
+    : doc.caretRangeFromPoint?.(x, y)?.startContainer;
+  if (!node || node.nodeType !== Node.TEXT_NODE || !node.parentElement) return false;
+  if (getComputedStyle(node.parentElement).userSelect === "none") return false;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  for (const r of range.getClientRects()) {
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+  }
+  return false;
+};
 
 export default function Monolith() {
   const root = useRef<HTMLDivElement>(null);
   const stageWrap = useRef<HTMLDivElement>(null);
+  const landing = useRef<(id: string) => number>(() => 0);
 
-  // Smooth scroll (Lenis on GSAP's ticker) + pointer: drag to turn (or to roll the wheel), click to strike.
+  // Smooth scroll (Lenis on GSAP's ticker), the director, the nav's hide/show and the intro.
+  useGSAP(
+    (_ctx, contextSafe) => {
+      const el = root.current!;
+      const host = el.parentElement!;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // The boot script's mark is gone when the app starts more than 6 s after the HTML arrived: the page is already
+      // showing in full, so the intro is skipped.
+      window.clearTimeout((window as unknown as { __mnBoot?: number }).__mnBoot);
+      const late = !host.hasAttribute("data-mode");
+      host.setAttribute("data-mode", reduce ? "calm" : "motion");
+      scene.reduced = reduce;
+
+      let lenis: Lenis | null = null;
+      let raf: ((t: number) => void) | null = null;
+      if (!reduce) {
+        lenis = new Lenis({ duration: 1.15, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)) });
+        lenisRef.current = lenis;
+        lenis.on("scroll", ScrollTrigger.update);
+        // Prioritised: Lenis moves the page first, so everything else on the ticker reads this frame's scroll position.
+        raf = (t: number) => lenis!.raf(t * 1000);
+        gsap.ticker.add(raf, false, true);
+        gsap.ticker.lagSmoothing(0);
+      }
+
+      const director = startDirector(el);
+      landing.current = director.landing;
+
+      // Nav hides while scrolling down, returns on scroll up; gains a backing once off the top.
+      const nav = el.querySelector<HTMLElement>("nav")!;
+      let hidden = false;
+      let solid = false;
+      ScrollTrigger.create({
+        start: 0,
+        end: "max",
+        onUpdate: (self) => {
+          const y = self.scroll();
+          const h = self.direction === 1 && y > 160;
+          const sd = y > 40;
+          if (h !== hidden) nav.toggleAttribute("data-hidden", (hidden = h));
+          if (sd !== solid) nav.toggleAttribute("data-solid", (solid = sd));
+        },
+      });
+
+      const finish = () => el.setAttribute("data-intro", "done");
+      let started = reduce || late;
+      if (started) {
+        finish();
+        scene.introAt = performance.now();
+      }
+
+      // The statement is split into masked lines for the intro only, then restored so it re-wraps with the window.
+      const start = contextSafe!(() => {
+        const split = SplitText.create("[data-statement]", {
+          type: "lines",
+          mask: "lines",
+          linesClass: s.line,
+          aria: "none",
+        });
+        const done = () => {
+          split.revert();
+          finish();
+        };
+        const tl = gsap.timeline({ onComplete: done, defaults: { ease: "expo.out" } });
+        tl.set(el, { attr: { "data-intro": "run" } })
+          .fromTo(
+            "[data-gridline]",
+            { scaleY: 0 },
+            { scaleY: 1, duration: 1.5, ease: "expo.inOut", stagger: { each: 0.045, from: "start" } },
+            0
+          )
+          .call(() => (scene.introAt = performance.now()), [], 0.35)
+          .fromTo(
+            "[data-letter]",
+            { yPercent: 108, y: 0 },
+            { yPercent: 0, y: 0, duration: 1.6, stagger: { each: 0.07, from: "center" } },
+            0.45
+          )
+          .fromTo("[data-meta]", { yPercent: 110, y: 0 }, { yPercent: 0, y: 0, duration: 1.1, stagger: 0.05 }, 0.9)
+          .fromTo(split.lines, { yPercent: 105 }, { yPercent: 0, duration: 1.2, stagger: 0.08 }, 1.05)
+          .fromTo("[data-nav]", { yPercent: -120, y: 0 }, { yPercent: 0, y: 0, duration: 1, stagger: 0.05 }, 1.1)
+          .fromTo("[data-hud]", { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out" }, 1.6);
+      });
+
+      let alive = true;
+      const go = () => {
+        if (!alive || started) return;
+        started = true;
+        start();
+      };
+      // Web fonts move every scroll mark: once they are in, re-measure and honour a section named in the URL.
+      document.fonts?.ready.then(() => {
+        if (!alive) return;
+        ScrollTrigger.refresh();
+        const id = window.location.hash.slice(1);
+        if (NAV.some(([, href]) => href === `#${id}`)) {
+          const y = director.landing(id);
+          if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+          else window.scrollTo(0, y);
+        }
+        go();
+      });
+      const t = window.setTimeout(go, 1200);
+      return () => {
+        alive = false;
+        window.clearTimeout(t);
+        director.stop();
+        if (raf) gsap.ticker.remove(raf);
+        lenis?.destroy();
+        lenisRef.current = null;
+      };
+    },
+    { scope: root }
+  );
+
+  // Pointer: drag the sculpture to turn it (or to roll the wheel, which scrolls the page), click it to strike it.
   useEffect(() => {
     const el = root.current!;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    scene.reduced = reduce;
-    scene.narrow = window.innerWidth < 760;
-
     let down: {
       x: number;
       y: number;
@@ -55,26 +196,29 @@ export default function Monolith() {
       t0: number; // time of the press
       id: number;
       type: string;
+      over: boolean; // a mouse press that started on the sculpture and not on text
       drag: boolean;
       wheel: boolean; // the drag scrolls the page instead of turning the sculpture
       sy: number; // scroll position at press
       vy: number; // smoothed pointer velocity, px/ms
       strike: boolean;
     } | null = null;
-    let lenis: Lenis | null = null;
     // Follows a scroll target through Lenis with the given lerp; without Lenis it jumps.
     const scrollToward = (y: number, lerp: number) => {
-      if (lenis) lenis.scrollTo(y, { programmatic: false, lerp });
+      if (lenisRef.current) lenisRef.current.scrollTo(y, { programmatic: false, lerp });
       else window.scrollTo(0, y);
     };
     const setGrab = (on: boolean) => el.toggleAttribute("data-grabbing", on);
     scene.onOver = (over) => el.toggleAttribute("data-over", over);
-
-    const onMove = (e: PointerEvent) => {
+    const point = (e: PointerEvent) => {
       scene.px = (e.clientX / window.innerWidth) * 2 - 1;
       scene.py = (e.clientY / window.innerHeight) * 2 - 1;
       scene.mx = e.clientX;
       scene.my = e.clientY;
+    };
+
+    const onMove = (e: PointerEvent) => {
+      point(e);
       if (!down || down.id !== e.pointerId) return;
       const dx = e.clientX - down.x;
       const dy = e.clientY - down.y;
@@ -98,9 +242,12 @@ export default function Monolith() {
     const onDown = (e: PointerEvent) => {
       scene.lastInput = performance.now();
       if (e.button !== 0) return;
-      const t = e.target as HTMLElement;
-      if (t.closest(INTERACTIVE)) return;
-      const over = e.pointerType === "mouse" && scene.out.over;
+      if ((e.target as HTMLElement).closest(INTERACTIVE)) return;
+      const mouse = e.pointerType === "mouse";
+      // Touch has no hover: the render loop hit-tests this point before the finger lifts.
+      if (!mouse) point(e);
+      const text = onText(e.clientX, e.clientY);
+      const over = mouse && scene.out.over && !text;
       const wheel = over && scene.cu > WHEEL_FROM && scene.cu < WHEEL_TO;
       const now = performance.now();
       down = {
@@ -112,11 +259,12 @@ export default function Monolith() {
         t0: now,
         id: e.pointerId,
         type: e.pointerType,
+        over,
         drag: over && !wheel,
         wheel,
         sy: window.scrollY,
         vy: 0,
-        strike: true,
+        strike: mouse ? over : !text,
       };
       if (over) setGrab(true);
       if (over && !wheel) scene.dragging = true;
@@ -128,11 +276,13 @@ export default function Monolith() {
       scene.dragging = false;
       setGrab(false);
       scene.lastInput = performance.now();
+      // A touch counts as on the sculpture when the render loop found a slat under it; its hover ends with the touch.
+      const hit = d.type === "mouse" || scene.out.over;
+      if (d.type !== "mouse") onLeave();
       // Releasing the wheel throws the page on by the pointer's last velocity.
       if (d.wheel && !d.strike && performance.now() - d.t < 80)
         scrollToward(d.sy - (e.clientY - d.y) - d.vy * 320, 0.07);
-      if (!d.strike || performance.now() - d.t0 > 450 || reduce) return;
-      if (window.getSelection()?.toString()) return;
+      if (!d.strike || !hit || performance.now() - d.t0 > 450 || scene.reduced) return;
       scene.strikes.push({ x: e.clientX, y: e.clientY, amp: 1 });
       ripple(e.clientX, e.clientY);
     };
@@ -145,8 +295,9 @@ export default function Monolith() {
       scene.mx = -1e4;
       scene.my = -1e4;
     };
+    // A press on the sculpture starts a drag, not a text selection.
     const noSelect = (e: globalThis.MouseEvent) => {
-      if (scene.out.over && !(e.target as HTMLElement).closest(INTERACTIVE)) e.preventDefault();
+      if (down?.over) e.preventDefault();
     };
     const ripple = (x: number, y: number) => {
       const r = document.createElement("span");
@@ -169,16 +320,6 @@ export default function Monolith() {
     window.addEventListener("pointercancel", onCancel);
     document.documentElement.addEventListener("pointerleave", onLeave);
     el.addEventListener("mousedown", noSelect);
-
-    let tick: ((t: number) => void) | null = null;
-    if (!reduce) {
-      lenis = new Lenis({ duration: 1.15, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)) });
-      lenisRef.current = lenis;
-      lenis.on("scroll", ScrollTrigger.update);
-      tick = (t: number) => lenis!.raf(t * 1000);
-      gsap.ticker.add(tick);
-      gsap.ticker.lagSmoothing(0);
-    }
     return () => {
       window.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerdown", onDown);
@@ -187,92 +328,18 @@ export default function Monolith() {
       document.documentElement.removeEventListener("pointerleave", onLeave);
       el.removeEventListener("mousedown", noSelect);
       scene.onOver = null;
-      if (tick) gsap.ticker.remove(tick);
-      lenis?.destroy();
-      lenisRef.current = null;
     };
   }, []);
 
-  useGSAP(
-    (_ctx, contextSafe) => {
-      const el = root.current!;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      scene.reduced = reduce;
-
-      const stop = startDirector(el);
-
-      // Nav hides while scrolling down, returns on scroll up; gains a backing once off the top.
-      const nav = el.querySelector<HTMLElement>("nav")!;
-      let hidden = false;
-      let solid = false;
-      ScrollTrigger.create({
-        start: 0,
-        end: "max",
-        onUpdate: (self) => {
-          const y = self.scroll();
-          const h = self.direction === 1 && y > 160;
-          const sd = y > 40;
-          if (h !== hidden) nav.toggleAttribute("data-hidden", (hidden = h));
-          if (sd !== solid) nav.toggleAttribute("data-solid", (solid = sd));
-        },
-      });
-
-      const finish = () => el.setAttribute("data-intro", "done");
-      if (reduce) {
-        finish();
-        scene.introAt = performance.now();
-        return stop;
-      }
-
-      const start = contextSafe!(() => {
-        const split = SplitText.create("[data-statement]", { type: "lines", mask: "lines", linesClass: s.line });
-        const tl = gsap.timeline({ onComplete: finish, defaults: { ease: "expo.out" } });
-        tl.set(el, { attr: { "data-intro": "run" } })
-          .fromTo(
-            "[data-gridline]",
-            { scaleY: 0 },
-            { scaleY: 1, duration: 1.5, ease: "expo.inOut", stagger: { each: 0.045, from: "start" } },
-            0
-          )
-          .call(() => (scene.introAt = performance.now()), [], 0.35)
-          .fromTo(
-            "[data-letter]",
-            { yPercent: 108, y: 0 },
-            { yPercent: 0, y: 0, duration: 1.6, stagger: { each: 0.07, from: "center" } },
-            0.45
-          )
-          .fromTo("[data-meta]", { yPercent: 110, y: 0 }, { yPercent: 0, y: 0, duration: 1.1, stagger: 0.05 }, 0.9)
-          .fromTo(split.lines, { yPercent: 105 }, { yPercent: 0, duration: 1.2, stagger: 0.08 }, 1.05)
-          .fromTo("[data-nav]", { yPercent: -120, y: 0 }, { yPercent: 0, y: 0, duration: 1, stagger: 0.05 }, 1.1)
-          .fromTo("[data-hud]", { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out" }, 1.6);
-      });
-
-      let fired = false;
-      const go = () => {
-        if (fired) return;
-        fired = true;
-        start();
-      };
-      document.fonts?.ready.then(go);
-      const t = window.setTimeout(go, 1200);
-      return () => {
-        window.clearTimeout(t);
-        stop();
-      };
-    },
-    { scope: root }
-  );
-
-  useEffect(() => {
-    document.fonts?.ready.then(() => ScrollTrigger.refresh());
-  }, []);
-
+  // Scrolls to the section's landing position, records it in the URL and moves keyboard focus to it.
   const onNav = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
-    const target = document.querySelector<HTMLElement>(href);
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const id = href.slice(1);
+    const target = document.getElementById(id);
     if (!target) return;
     e.preventDefault();
-    if (lenisRef.current) lenisRef.current.scrollTo(target, { duration: 2.2 });
-    else target.scrollIntoView({ behavior: "smooth" });
+    glideTo(landing.current(id));
+    history.replaceState(null, "", id === "top" ? window.location.pathname + window.location.search : href);
     target.focus({ preventScroll: true });
   };
 
@@ -282,7 +349,9 @@ export default function Monolith() {
         Skip to content
       </a>
       <div ref={stageWrap} className={s.stage} aria-hidden="true">
-        <Sculpture onReady={() => stageWrap.current?.setAttribute("data-ready", "")} />
+        <Quiet onFail={() => root.current?.setAttribute("data-nogl", "")}>
+          <Sculpture onReady={() => stageWrap.current?.setAttribute("data-ready", "")} />
+        </Quiet>
       </div>
       <div className={`${s.grid} ${s.gridLines}`} aria-hidden="true">
         {Array.from({ length: 12 }, (_, i) => (
@@ -309,19 +378,18 @@ export default function Monolith() {
       </nav>
 
       <div className={`${s.grid} ${s.hud}`} data-hud aria-hidden="true">
-        <p className={s.hudChapter} data-hud-chapter>
-          {chapters.intro}
+        <p className={s.hudLine}>
+          <span data-hud-chapter>{chapters.intro}</span>
+          <span className={s.hudHint} data-hud-hint />
         </p>
         <span className={s.hudTrack}>
           <span data-hud-bar />
         </span>
-        <p className={s.hudHint} data-hud-hint />
       </div>
 
       <main className={s.main}>
         <Hero />
         <About />
-        <Close />
         <Capabilities />
         <Work />
         <Ring />

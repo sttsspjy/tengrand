@@ -1,3 +1,8 @@
+/* Layout modes. The wrapper's data-mode is set by an inline script before first paint and again when the app starts:
+   absent  = no JavaScript (or it failed to start): plain, fully visible page, no sculpture
+   "motion" = the full piece: intro, pinned Skills stage, scroll-driven sculpture
+   "calm"   = reduced motion: plain layout, the sculpture steps between chapters */
+
 /* ───────────── tokens ───────────── */
 .root {
   --paper: #eceae4;
@@ -9,10 +14,14 @@
   --gap: clamp(10px, 1.1vw, 20px);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --sans: var(--mn-sans), "Helvetica Neue", Arial, sans-serif;
-  /* Type scale: small print · meta · body · lead; display sizes are set where they are used. */
-  --t-small: 12.5px;
+  /* Type scale: small print · meta · body; display sizes are set where they are used. */
+  --t-small: clamp(13px, calc(6.3px + 0.42vw), 14.5px);
   --t-meta: 16px;
   --t-body: clamp(16px, 1.15vw, 19px);
+  /* Stacked layouts: the band under the viewport's top edge that is left to the sculpture. */
+  --band: 27svh;
+  /* Narrow layouts: height of the HUD bar along the bottom edge. */
+  --hud-h: 46px;
 
   background: var(--paper);
   color: var(--ink);
@@ -81,11 +90,15 @@
   transition: background-color 0.5s;
   touch-action: pan-y pinch-zoom;
 }
+/* Over the sculpture the pointer grabs, except on controls and on text, which stay clickable and selectable. */
 .page[data-over] {
   cursor: grab;
 }
 .page[data-over] :where(a, button) {
   cursor: pointer;
+}
+.page[data-over] :where(p, h2, h3, li) {
+  cursor: auto;
 }
 .page[data-grabbing] {
   cursor: grabbing;
@@ -151,9 +164,6 @@
 .originBottom {
   transform-origin: 50% 100%;
 }
-.root [data-plane] {
-  will-change: transform;
-}
 
 /* ───────────── fixed layers ───────────── */
 .stage {
@@ -188,6 +198,7 @@
   border-right: 1px solid var(--rule-soft);
 }
 
+/* Nav: backed once off the top; slides away while scrolling down, and back while keyboard focus is inside it. */
 .nav {
   position: fixed;
   inset: 0 0 auto 0;
@@ -205,18 +216,30 @@
   z-index: -1;
   background: var(--bg);
   border-bottom: 1px solid var(--rule);
-  opacity: 0;
   transition: opacity 0.4s, background-color 0.5s;
 }
-.nav[data-solid]::before {
+[data-mode] .nav::before {
+  opacity: 0;
+}
+[data-mode] .nav[data-solid]::before {
   opacity: 1;
 }
 .nav[data-hidden] {
   transform: translateY(-101%);
 }
+.nav[data-hidden]:focus-within {
+  transform: none;
+}
 .nav a {
   pointer-events: auto;
   text-decoration: none;
+}
+/* The nav's masks clip only while the intro slides its labels in, so focus outlines are never cut afterwards. */
+.nav .mask {
+  overflow: visible;
+}
+[data-mode="motion"] .page:not([data-intro="done"]) .nav .mask {
+  overflow: hidden;
 }
 .navBrand {
   grid-column: 1 / span 4;
@@ -241,23 +264,32 @@
   justify-content: space-between;
 }
 .navLink {
+  position: relative;
   display: inline-block;
   padding: 4px 0;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 0% 1px;
-  background-position: 100% calc(100% - 2px);
-  background-repeat: no-repeat;
-  transition: background-size 0.6s var(--ease);
 }
-.navLink:hover,
-.navLink:focus-visible {
-  background-size: 100% 1px;
-  background-position: 0 calc(100% - 2px);
+.navLink::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  transition: transform 0.6s var(--ease);
+}
+.navLink:hover::after,
+.navLink:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: 0 50%;
 }
 
-/* HUD: current chapter, story progress along the window's bottom edge, and a hint that shows briefly when the
-   sculpture changes form */
+/* HUD along the window's bottom edge: current chapter, beside it a hint that shows briefly when the sculpture offers
+   a new interaction, and the story progress as a bar. */
 .hud {
+  display: none;
   position: fixed;
   inset: auto 0 0 0;
   z-index: 15;
@@ -267,14 +299,18 @@
   color: var(--fg);
   transition: color 0.5s, translate 0.9s var(--ease);
 }
-.page[data-intro="pending"] [data-hud] {
-  opacity: 0;
+[data-mode] .hud {
+  display: grid;
 }
 .page[data-hero] .hud {
   translate: 0 140%;
 }
-.hudChapter {
-  grid-column: 1 / span 4;
+.hudLine {
+  grid-column: 1 / span 8;
+  display: flex;
+  align-items: baseline;
+  gap: 2em;
+  white-space: nowrap;
 }
 .hudTrack {
   position: absolute;
@@ -290,9 +326,12 @@
   transform-origin: 0 50%;
 }
 .hudHint {
-  grid-column: 9 / span 4;
-  text-align: right;
+  color: var(--dim);
   opacity: 0;
+}
+[data-mode="calm"] .hudHint,
+.page[data-nogl] .hudHint {
+  display: none;
 }
 .root :global(.mn-hint) {
   animation: mnHint 4.6s linear both;
@@ -325,18 +364,19 @@
   z-index: 2;
 }
 
-/* intro: hidden until the GSAP timeline runs */
-.page[data-intro="pending"] [data-letter],
-.page[data-intro="pending"] [data-meta] {
+/* Intro: what the GSAP timeline reveals is hidden beforehand, in motion mode only. */
+[data-mode="motion"] .page[data-intro="pending"] [data-letter],
+[data-mode="motion"] .page[data-intro="pending"] [data-meta] {
   transform: translateY(110%);
 }
-.page[data-intro="pending"] [data-nav] {
+[data-mode="motion"] .page[data-intro="pending"] [data-nav] {
   transform: translateY(-120%);
 }
-.page[data-intro="pending"] [data-gridline] {
+[data-mode="motion"] .page[data-intro="pending"] [data-gridline] {
   transform: scaleY(0);
 }
-.page[data-intro="pending"] [data-statement] {
+[data-mode="motion"] .page[data-intro="pending"] [data-statement],
+[data-mode="motion"] .page[data-intro="pending"] .hud {
   opacity: 0;
 }
 
@@ -372,20 +412,27 @@
   padding-bottom: 4vh;
 }
 .statement {
-  grid-column: 7 / span 5;
+  grid-column: 7 / span 6;
   font-size: clamp(21px, 1.95vw, 36px);
   line-height: 1.13;
   letter-spacing: -0.018em;
   font-weight: 460;
-  text-indent: 2.4em;
   text-wrap: pretty;
 }
 .line {
   padding-bottom: 0.04em;
 }
+/* The hint names sculpture interactions, so it shows only where the sculpture runs. */
 .heroHint {
-  grid-column: 7 / span 5;
+  display: none;
+  grid-column: 7 / span 6;
   margin-top: 28px;
+}
+[data-mode="motion"] .heroHint {
+  display: block;
+}
+[data-mode="motion"] .page[data-nogl] .heroHint {
+  display: none;
 }
 .heroHintText {
   display: block;
@@ -411,12 +458,14 @@
 .name {
   display: inline-block;
   white-space: nowrap;
-  font-size: 18vw;
+  /* Close to the fitted size, which a script sets exactly. */
+  font-size: 15.2vw;
   font-weight: 660;
   font-variation-settings: "wdth" 116;
   letter-spacing: -0.045em;
   line-height: 0.8;
   transform: translateY(15%);
+  user-select: none;
 }
 .letterMask {
   display: inline-block;
@@ -424,23 +473,29 @@
   vertical-align: top;
   padding: 0.05em 0.01em 0;
   margin: 0 -0.01em;
-  transform-origin: 50% 60%;
-  will-change: transform, opacity;
 }
 .letter {
   display: inline-block;
+}
+/* Set while the letters sink behind their masks as the hero scrolls away. */
+.name[data-exit] .letter {
+  will-change: transform;
 }
 .namePart {
   white-space: nowrap;
 }
 
 /* ───────────── shared section head ───────────── */
-.section {
+.section,
+.skills {
   position: relative;
   padding-top: clamp(110px, 18vh, 220px);
 }
 .secHead {
   align-items: start;
+}
+.workHead {
+  margin-bottom: 0;
 }
 .secTitle {
   grid-column: 1 / span 7;
@@ -465,9 +520,6 @@
   letter-spacing: -0.028em;
   font-weight: 520;
   text-wrap: pretty;
-}
-.aboutLead span {
-  will-change: opacity;
 }
 .aboutRest {
   margin-top: clamp(64px, 12vh, 160px);
@@ -504,74 +556,74 @@
 /* ───────────── spacers: scroll length in which only the sculpture changes ───────────── */
 .spacer {
   position: relative;
+  height: 0;
   pointer-events: none;
 }
-.spacerClose {
-  height: 130vh;
+[data-mode="motion"] .spacerClose {
+  height: 55vh;
 }
-.spacerRing {
-  height: 120vh;
+[data-mode="motion"] .spacerRing {
+  height: 56vh;
+}
+[data-mode="calm"] .spacerRing {
+  height: 24vh;
 }
 
-/* ───────────── skills: sticky stage, one step per group ───────────── */
+/* ───────────── skills, plain layout: heading, then every group with its details ───────────── */
+.skillHeadPinned {
+  display: none;
+}
 .skillScroll {
   position: relative;
-  /* 100svh of stage plus 45vh of scroll per group */
-  height: calc(100svh + var(--groups, 6) * 45vh);
+}
+/* Its height is the scroll length a stacked stage stays pinned after the last group; read by the director. */
+.skillExit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
 }
 .skillStage {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  align-content: center;
-  padding-block: 64px 56px;
+  padding-top: clamp(48px, 9vh, 120px);
 }
 .skillList {
   grid-column: 1 / span 8;
   position: relative;
-  /* Stage sizes follow the smaller of width and height so six titles and eight items always fit. */
-  --t-title: min(2.75vw, 5.2vh);
-  --t-item: max(15px, min(1.375vw, 2.6vh));
-  --t-claim: max(14px, min(1.125vw, 2.2vh));
+  display: grid;
+  row-gap: clamp(36px, 6vh, 64px);
+  --t-title: clamp(22px, 2.75vw, 44px);
+  --t-item: clamp(16px, 1.375vw, 22px);
+  --t-claim: clamp(15px, 1.125vw, 18px);
+}
+.skillGroup {
+  display: grid;
+  grid-template-columns: calc(62.5% + 0.625 * var(--gap)) minmax(0, 1fr);
+  align-items: start;
 }
 .skillH {
   font-weight: inherit;
   line-height: 0;
 }
+/* Vertical padding keeps a title row at least 40px tall (less on short screens, so six rows and a panel fit). */
 .skillBtn {
   display: inline-block;
   background: none;
   border: 0;
-  padding: 0.16em 0;
-  cursor: pointer;
+  padding: max(0.16em, calc(min(20px, 2.37svh) - 0.5em)) 0;
+  cursor: default;
   text-align: left;
-  white-space: nowrap;
   font-size: var(--t-title);
   line-height: 1;
   letter-spacing: -0.02em;
   font-variation-settings: "wdth" 100, "wght" 500;
-  color: var(--mute);
-  transition: font-variation-settings 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), color 0.3s;
-}
-.skillBtn:hover,
-.skillBtn:focus-visible {
   color: var(--fg);
 }
-.skillGroup[data-active] .skillBtn {
-  color: var(--fg);
-  font-variation-settings: "wdth" 125, "wght" 700;
-}
-/* Every panel sits in the same fixed area (columns 6 to 8 of the list's 8), so swapping never moves the page. */
 .skillPanel {
-  position: absolute;
-  top: 0;
-  left: calc(62.5% + 0.625 * var(--gap));
-  width: calc(37.5% - 0.625 * var(--gap));
   padding-top: calc(var(--t-title) * 0.15);
-  pointer-events: none;
 }
 .skillClaim {
-  min-height: 2.8em;
   max-width: 17em;
   font-size: var(--t-claim);
   line-height: 1.4;
@@ -585,25 +637,85 @@
   line-height: 1.5;
   letter-spacing: -0.012em;
 }
-/* Leaving: a short fade, then the line drops back under its mask. Entering: it rises, 40ms after the line above. */
 .skillRise {
   display: block;
+}
+
+/* ───────────── skills, motion layout: sticky stage, one scroll step per group ───────────── */
+[data-mode="motion"] .skills {
+  padding-top: 0;
+}
+[data-mode="motion"] .skillHeadFlow {
+  display: none;
+}
+[data-mode="motion"] .skillHeadPinned {
+  display: block;
+  margin-bottom: clamp(24px, 5vh, 56px);
+}
+[data-mode="motion"] .skillScroll {
+  /* 100svh of stage plus 45vh of scroll per group */
+  height: calc(100svh + var(--groups, 6) * 45vh);
+}
+[data-mode="motion"] .skillStage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  align-content: center;
+  padding-block: 64px 56px;
+}
+[data-mode="motion"] .skillList {
+  display: block;
+  /* Stage sizes follow the smaller of width and height so the heading, six titles and eight items always fit. */
+  --t-title: min(2.75vw, 5.2vh);
+  --t-item: max(15px, min(1.375vw, 2.6vh));
+  --t-claim: max(14px, min(1.125vw, 2.2vh));
+}
+[data-mode="motion"] .skillGroup {
+  display: block;
+}
+[data-mode="motion"] .skillBtn {
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--mute);
+  transition: font-variation-settings 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), color 0.3s;
+}
+[data-mode="motion"] .skillBtn:hover,
+[data-mode="motion"] .skillBtn:focus-visible {
+  color: var(--fg);
+}
+[data-mode="motion"] .skillGroup[data-active] .skillBtn {
+  color: var(--fg);
+  font-variation-settings: "wdth" 125, "wght" 700;
+}
+/* Every panel sits in the same fixed area (columns 6 to 8 of the list's 8), so swapping never moves the page. */
+[data-mode="motion"] .skillPanel {
+  position: absolute;
+  top: 0;
+  left: calc(62.5% + 0.625 * var(--gap));
+  width: calc(37.5% - 0.625 * var(--gap));
+  pointer-events: none;
+}
+[data-mode="motion"] .skillClaim {
+  min-height: 2.8em;
+}
+/* Leaving: a short fade, then the line drops back under its mask. Entering: it rises, 40ms after the line above. */
+[data-mode="motion"] .skillRise {
   transform: translateY(105%);
   opacity: 0;
   transition: opacity 0.14s linear, transform 0s linear 0.14s;
 }
-.skillGroup[data-active] .skillRise {
+[data-mode="motion"] .skillGroup[data-active] .skillRise {
   transform: none;
   opacity: 1;
   transition: transform 0.75s var(--ease) calc(140ms + var(--i, 0) * 40ms),
     opacity 0s linear calc(140ms + var(--i, 0) * 40ms);
 }
 
-/* ───────────── projects: one full-height spread each ───────────── */
+/* ───────────── projects: one spread each, a little under a screen apart ───────────── */
 .spread {
-  min-height: 100svh;
+  min-height: 78svh;
   align-content: center;
-  padding-block: 96px;
+  padding-block: clamp(40px, 7vh, 96px);
 }
 .spreadBody {
   grid-column: 1 / span 7;
@@ -714,7 +826,6 @@
 .pressureCh {
   display: inline-block;
   transform-origin: 50% 100%;
-  will-change: transform;
 }
 .pressure::after {
   content: "";
@@ -748,23 +859,21 @@
   font-size: 17px;
   font-weight: 560;
 }
+/* Underlined text controls; the line thickens on hover. */
 .textBtn,
 .textLink {
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
-  text-decoration: none;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 100% 1px;
-  background-position: 0 100%;
-  background-repeat: no-repeat;
-  padding-bottom: 2px;
-  transition: background-size 0.5s var(--ease);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-thickness 0.3s;
 }
 .textBtn:hover,
 .textLink:hover {
-  background-size: 100% 3px;
+  text-decoration-thickness: 3px;
 }
 
 .footer {
@@ -781,39 +890,143 @@
 .footMid {
   justify-self: end;
 }
-.restart {
+.restartRow {
   grid-column: 1 / -1;
-  display: block;
-  width: 100%;
-  background: none;
-  border: 0;
   border-top: 2px solid var(--fg);
-  padding: 0.32em 0 0;
-  cursor: pointer;
-  text-align: left;
+  padding-top: 0.32em;
   font-size: clamp(30px, 4.6vw, 88px);
   line-height: 0.9;
   font-weight: 820;
   font-variation-settings: "wdth" 125;
   letter-spacing: -0.04em;
 }
-.restartText {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 0% 0.09em;
-  background-position: 0 100%;
-  background-repeat: no-repeat;
-  padding-bottom: 0.06em;
-  transition: background-size 0.9s var(--ease);
+.restart {
+  position: relative;
+  display: inline-block;
+  background: none;
+  border: 0;
+  padding: 0 0 0.1em;
+  cursor: pointer;
+  text-align: left;
+  letter-spacing: inherit;
 }
-.restart:hover .restartText,
-.restart:focus-visible .restartText {
-  background-size: 100% 0.09em;
+.restart::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.09em;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  transition: transform 0.9s var(--ease);
+}
+.restart:hover::after,
+.restart:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: 0 50%;
 }
 
-/* ───────────── narrow ───────────── */
+/* ───────────── touch: every tap target at least 40px tall ───────────── */
+@media (hover: none) {
+  .nav {
+    padding-block: 4px 2px;
+  }
+  .navBrand > span,
+  .navLink {
+    padding-block: 12px;
+  }
+  .navLink::after {
+    bottom: 9px;
+  }
+  .textBtn,
+  .textLink {
+    display: inline-block;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+  .restart {
+    min-height: 40px;
+  }
+}
+
+/* ───────────── under 1000px wide: the hero text takes eight columns ───────────── */
+@media (max-width: 999px) {
+  .metaCell {
+    grid-column: 5 / span 4;
+  }
+  .metaCell:nth-child(even) {
+    grid-column: 9 / span 4;
+  }
+  .statement,
+  .heroHint {
+    grid-column: 5 / span 8;
+  }
+}
+
+/* ───────────── stacked: the sculpture keeps a band across the top in Skills and Projects, text sits below it.
+   The same query is the director's STACKED. ───────────── */
+@media (max-width: 999px), (max-aspect-ratio: 11/10) {
+  .skillList {
+    grid-column: 1 / -1;
+  }
+  /* The heading stays in the flow, above the closing spacer: it has scrolled away before the stack lands in the band. */
+  [data-mode="motion"] .skills {
+    padding-top: clamp(110px, 18vh, 220px);
+  }
+  [data-mode="motion"] .skillHeadFlow {
+    display: grid;
+  }
+  [data-mode="motion"] .skillHeadPinned {
+    display: none;
+  }
+  /* 40svh more pinned scroll after the last group, in which the list fades out before the stage unpins. */
+  [data-mode="motion"] .skillScroll {
+    height: calc(100svh + var(--groups, 6) * 45vh + 40svh);
+  }
+  [data-mode="motion"] .skillExit {
+    height: 40svh;
+  }
+  [data-mode="motion"] .skillStage {
+    align-content: start;
+    padding-block: var(--band) 0;
+  }
+  [data-mode="motion"] .skillList {
+    margin-top: clamp(16px, 5svh, 120px);
+    --t-title: clamp(24px, min(4vw, 3.6svh), 44px);
+    --t-item: clamp(16px, min(2.4vw, 2.1svh), 26px);
+    --t-claim: clamp(15px, min(2vw, 1.8svh), 22px);
+  }
+
+  /* A centred spread starts 8svh under the top edge, and its text 12px under the band. */
+  .spread {
+    min-height: 84svh;
+    align-content: start;
+    padding-block: calc(var(--band) - 8svh + 12px) 8svh;
+  }
+  /* The Projects heading has left the top edge when the first spread is centred. */
+  .workHead {
+    margin-bottom: 8svh;
+  }
+  .spreadBody {
+    grid-column: 1 / -1;
+  }
+  .projMeta {
+    grid-column: 1 / span 3;
+  }
+  .projText {
+    grid-column: 4 / span 8;
+  }
+  [data-mode="motion"] .spacerRing {
+    height: 50vh;
+  }
+}
+
+/* ───────────── narrow: four columns ───────────── */
 @media (max-width: 759px) {
   .root {
-    --t-small: 12px;
+    --t-small: 13px;
     --t-meta: 14px;
   }
   .grid {
@@ -828,21 +1041,17 @@
   .nav {
     display: flex;
     justify-content: space-between;
-    padding-block: 5px 3px;
+    padding-block: 4px 2px;
   }
   .navList {
     gap: 14px;
   }
   .navBrand > span,
   .navLink {
-    padding-block: 10px;
+    padding-block: 12px;
   }
-  .navLink {
-    background-position: 100% calc(100% - 8px);
-  }
-  .navLink:hover,
-  .navLink:focus-visible {
-    background-position: 0 calc(100% - 8px);
+  .navLink::after {
+    bottom: 9px;
   }
   .hud {
     padding-top: 9px;
@@ -853,11 +1062,9 @@
     border-top: 1px solid var(--rule);
     transition: color 0.5s, translate 0.9s var(--ease), background-color 0.5s;
   }
-  .hudChapter {
-    grid-column: 1 / span 1;
-  }
-  .hudHint {
-    grid-column: 2 / span 3;
+  .hudLine {
+    grid-column: 1 / -1;
+    justify-content: space-between;
   }
   .hudTrack {
     position: relative;
@@ -871,7 +1078,7 @@
     padding-bottom: 60px;
   }
   .heroMeta {
-    padding-top: 52px;
+    padding-top: 60px;
     row-gap: 14px;
   }
   .metaCell,
@@ -894,12 +1101,12 @@
   }
   .statement {
     font-size: 21px;
-    text-indent: 1.6em;
   }
   .namePart {
     display: block;
   }
   .name {
+    font-size: 22.3vw;
     transform: translateY(4%);
   }
   .secTitle {
@@ -915,48 +1122,38 @@
   .aboutNote:nth-of-type(2) {
     grid-column: 1 / -1;
   }
-  .spacerClose {
-    height: 110vh;
-  }
-  .spacerRing {
-    height: 100vh;
-  }
 
-  /* The top 27% of the stage is left to the sculpture; titles, then the open group, stack below it. */
-  .skillStage {
-    align-content: start;
-    padding-block: 27svh 0;
+  /* Plain layout: each group's details under its title. */
+  .skillGroup {
+    display: block;
   }
-  .skillList {
-    grid-column: 1 / -1;
+  .skillPanel {
+    padding-top: 8px;
+  }
+  .skillClaim {
+    max-width: none;
+  }
+  /* Stage: six titles, then the open group's panel under them. Titles under 24px take the darker secondary ink. */
+  [data-mode="motion"] .skillList {
     margin-top: 14px;
     --t-title: min(20px, 2.4svh);
     --t-item: min(16px, 1.9svh);
     --t-claim: min(16px, 1.9svh);
   }
-  .skillBtn {
-    padding: 0.24em 0;
+  [data-mode="motion"] .skillBtn {
+    color: var(--dim);
   }
-  .skillPanel {
+  [data-mode="motion"] .skillPanel {
     top: 100%;
     left: 0;
     width: 100%;
     padding-top: 2.4svh;
   }
-  .skillClaim {
-    max-width: none;
-  }
-  .skillItems {
+  [data-mode="motion"] .skillItems {
     margin-top: 0.7em;
   }
 
-  /* The right 72px stay clear for the wheel's rim. */
-  .spread {
-    padding-right: 72px;
-    padding-block: 72px;
-  }
   .spreadBody {
-    grid-column: 1 / -1;
     display: block;
   }
   .projMeta {
@@ -982,84 +1179,28 @@
     grid-column: 1 / -1;
     margin-bottom: 18px;
   }
+  /* 48px of air above and below the small-print row; the last line clears the HUD bar. */
   .footer {
-    row-gap: 8px;
+    padding-block: 48px calc(var(--hud-h) + 28px);
+    row-gap: 48px;
   }
   .footSmall {
     grid-column: span 2;
   }
 }
 
-/* ───────────── reduced motion: nothing scrubs; the skills stage becomes a plain list of every group ───────────── */
+/* ───────────── reduced motion: state changes cut instead of easing ───────────── */
 @media (prefers-reduced-motion: reduce) {
-  .page [data-letter],
-  .page [data-meta],
-  .page [data-nav],
-  .page [data-gridline] {
-    transform: none !important;
-  }
-  .page [data-statement],
-  .page [data-hud] {
-    opacity: 1 !important;
-  }
   .stage,
   .page,
   .nav,
   .hud,
-  .skillBtn,
-  .skillRise {
+  .navLink::after,
+  .restart::after,
+  .pressure::after,
+  .textBtn,
+  .textLink {
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
-  }
-  .spacerClose,
-  .spacerRing {
-    height: 40vh;
-  }
-  .hudHint {
-    display: none;
-  }
-  .skillScroll {
-    height: auto;
-  }
-  .skillStage {
-    position: static;
-    height: auto;
-    padding-block: clamp(48px, 9vh, 120px) 0;
-  }
-  .skillList {
-    display: grid;
-    row-gap: clamp(36px, 6vh, 64px);
-    --t-title: clamp(22px, 2.75vw, 44px);
-    --t-item: clamp(16px, 1.375vw, 22px);
-    --t-claim: clamp(15px, 1.125vw, 18px);
-  }
-  .skillGroup {
-    display: grid;
-    grid-template-columns: calc(62.5% + 0.625 * var(--gap)) minmax(0, 1fr);
-    align-items: start;
-  }
-  .skillBtn {
-    color: var(--fg);
-    cursor: default;
-    white-space: normal;
-  }
-  .skillPanel {
-    position: static;
-    width: auto;
-  }
-  .skillClaim {
-    min-height: 0;
-  }
-  .skillRise {
-    transform: none;
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) and (max-width: 759px) {
-  .skillGroup {
-    display: block;
-  }
-  .skillPanel {
-    padding-top: 8px;
   }
 }

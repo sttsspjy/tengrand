@@ -10,8 +10,8 @@ export default function About() {
 
   return (
     <section tabIndex={-1} id="about" className={`${s.act1} ${s.section}`} aria-labelledby="mn-about-h">
-      <header className={`${s.grid} ${s.secHead}`} data-plane data-ax="34" data-ay="-8" data-dz="260">
-        <h2 id="mn-about-h" className={s.secTitle}>
+      <header className={`${s.grid} ${s.secHead}`}>
+        <h2 id="mn-about-h" className={s.secTitle} data-head>
           {chapters.about}
         </h2>
       </header>

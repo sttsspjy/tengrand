@@ -32,8 +32,8 @@ export const KEYS: Key[] = [
   { u: U.close, p: STAGE_P, t: STAGE_T, fogN: 9, fogF: 22 },
   { u: 2.6, p: STAGE_P, t: STAGE_T, fogN: 10, fogF: 40 },
   { u: U.projectsEnd, p: STAGE_P, t: STAGE_T, fogN: 10, fogF: 40 },
-  { u: U.contact, p: at(O3, -7.6, 0.4, 11.2), t: at(O3, -3.5, -0.6, 0), fogN: 9, fogF: 26 },
-  { u: U.end, p: at(O3, -1.0, -2.4, 13.4), t: at(O3, -3.6, -1.9, 0), roll: -0.06, fogN: 9, fogF: 28 },
+  { u: U.contact, p: at(O3, -7.6, 0.4, 11.2), t: at(O3, -3.5, -0.6, 0), fogN: 11, fogF: 40 },
+  { u: U.end, p: at(O3, -1.0, -2.4, 13.4), t: at(O3, -3.6, -1.9, 0), roll: -0.06, fogN: 11, fogF: 40 },
 ];
 
 export type Pose = {
@@ -55,13 +55,12 @@ export type Pose = {
 
 const P_HERO: Pose = { R: 3.0, T: 0.7, H: 7, tw: 0.5, L: 2.8, off: 0.1, w: 1, x: -1.0, y: 0, z: 0, rx: 0.85, ry: 0, rz: -0.3, s: 1 };
 const P_ABOUT: Pose = { R: 1.15, T: 1.7, H: 10, tw: 4.2, L: 1.9, off: 0.22, w: 1, x: 4.4, y: 0, z: -1, rx: 0.15, ry: 0, rz: 0.3, s: 0.92 };
-const P_DRIFT: Pose = { R: 1.4, T: 2.0, H: 9.5, tw: 2.6, L: 1.7, off: 0.05, w: 1.1, x: 2.2, y: -0.6, z: -0.6, rx: 0.1, ry: 0, rz: 0.14, s: 1 };
-const P_GATE: Pose = { R: 1.75, T: 2.6, H: 9, tw: 0.5, L: 1.5, off: -0.25, w: 1.4, x: 0, y: -1, z: 0, rx: 0, ry: 0, rz: 0, s: 1 };
+// The column the close starts from. R · T stays near About's so neighbouring slats keep overlapping along the helix.
+const P_GATE: Pose = { R: 1.05, T: 1.8, H: 9.6, tw: 3.0, L: 1.8, off: 0.2, w: 1.05, x: 0.6, y: -0.6, z: 0, rx: 0.06, ry: 0, rz: 0.08, s: 0.95 };
 
 export const POSE_KEYS: { u: number; p: Pose }[] = [
   { u: U.hero, p: P_HERO },
   { u: U.about, p: P_ABOUT },
-  { u: 1.7, p: P_DRIFT },
   { u: U.close, p: P_GATE },
 ];
 export const POSE_FIELDS = Object.keys(P_HERO) as (keyof Pose)[];
@@ -71,7 +70,7 @@ export const POSE_FIELDS = Object.keys(P_HERO) as (keyof Pose)[];
 export type BlockLayout = {
   sx: number; // spine centre on screen, fractions of the viewport
   sy: number;
-  spanW: number; // stack length on screen = spanW · width + spanH · height (CSS px)
+  spanW: number; // stack length on screen = min(spanW · width, spanH · height) (CSS px)
   spanH: number;
   len: number; // slat length
   wid: number; // slat width
@@ -82,22 +81,23 @@ export type BlockLayout = {
   th: number; // turn of the slats about the spine, added to BLOCK_TH
   fan: number; // total fan angle of a fully open group (radians)
 };
-export const BLOCK: { wide: BlockLayout; narrow: BlockLayout } = {
-  wide: { sx: 0.83, sy: 0.5, spanW: 0, spanH: 0.66, len: 0.36, wid: 0.13, off: 0.45, rx: 0.556, ry: 0.7, rz: 0.2, th: 0, fan: 1.117 },
-  narrow: { sx: 0.53, sy: 0.13, spanW: 0.76, spanH: 0, len: 0.28, wid: 0.1, off: 0.45, rx: 0.5, ry: 0.5, rz: Math.PI / 2, th: -0.6, fan: 1.0 },
+// wide: upright on the right. stacked: lying across a band at the top of the screen.
+export const BLOCK: { wide: BlockLayout; stacked: BlockLayout } = {
+  wide: { sx: 0.83, sy: 0.5, spanW: 0.62, spanH: 0.66, len: 0.36, wid: 0.13, off: 0.45, rx: 0.556, ry: 0.7, rz: 0.2, th: 0, fan: 1.117 },
+  stacked: { sx: 0.53, sy: 0.13, spanW: 0.76, spanH: 0.46, len: 0.28, wid: 0.1, off: 0.45, rx: 0.5, ry: 0.5, rz: Math.PI / 2, th: -0.6, fan: 1.0 },
 };
-export const BLOCK_PITCH = 1.06; // spine distance between slats, in slat thicknesses
 export const BLOCK_TH = Math.PI; // spine angle the slats settle at when the column closes
+export const LADDER = 0.25; // extra spacing of the untwisted column before it compresses, in slat thicknesses
 
 // The Wheel: radial blades whose tips lie on a rim geared to the page. Sizes are fractions of the rim radius.
 export const WHEEL = {
-  rimX: 0.7, // rim's leftmost point, fraction of the viewport width (desktop)
-  rail: 34, // narrow: CSS px the rim intrudes from the right edge, measured on the stage plane
-  railMax: 54, // narrow: the same for the lengthened focused blades (a blade's far edge projects up to ~10 px further in)
+  rimX: 0.7, // wide: leftmost point of the focused blades, fraction of the viewport width
+  dip: 0.26, // stacked: lowest point of the focused blades, fraction of the viewport height
   len: 0.27,
   thick: 0.0085,
   wid: 0.17,
-  notch: 0.07, // share of a sector's arc left empty between sectors
+  notch: 0.1, // share of a sector's arc left empty between sectors
+  band: 0.4, // share of a sector's blades that pitch open when it is focused
   open: 1.12, // pitch of a focused blade about its long axis (radians)
   grow: 0.3, // extra length of a focused blade
 };
@@ -113,21 +113,44 @@ export const smoother = (t: number) => {
   return c * c * c * (c * (6 * c - 15) + 10);
 };
 
-// Form parameters at story position u. Linear 0..1 progress values are eased (and staggered per slat) by the sculpture.
-export function actParams(u: number) {
-  return {
-    close: clamp01((u - U.close) / 0.66), // column → block
-    glaze: ramp(u, 2.7, 2.78), // acid glaze on the broad faces; only switches while the block is shut
-    gaps: clamp01((u - 2.78) / 0.14) * (1 - clamp01((u - 4.06) / 0.12)), // the block divides into groups
-    fan: clamp01((u - 2.92) / 0.08) * (1 - clamp01((u - U.skillsEnd) / 0.08)), // the focused group may open
-    stack: ramp(u, 4.14, 4.42), // block squares up at the rim's 9 o'clock
-    bend: ramp(u, 4.36, 4.5), // straight stack → arc on the rim
-    unfurl: clamp01((u - 4.44) / 0.52), // stack → wheel
-    focus: ramp(u, 4.86, U.projects), // the focused sector may open
-    openAll: clamp01((u - U.projectsEnd) / 0.4), // every blade pitches open
-    ring: smoother((u - U.projectsEnd) / 0.62), // wheel → ring: hub, radius, plane
-    settle: ramp(u, 6.7, U.contact), // blades take the ring's pitch
-    flood: ramp(u, 6.42, 6.82), // acid flood radius
-    acid: ramp(u, 6.5, 6.86), // lighting turns to the acid room
-  };
+export type Act = {
+  untwist: number; // helix → parallel, evenly spaced slats
+  place: number; // rigid move to the block's place, scale and facing
+  compress: number; // spacing → shut block
+  glaze: number; // acid glaze on the broad faces; only switches while the block is shut
+  gaps: number; // the block divides into groups
+  fan: number; // the focused group may open
+  stack: number; // block squares up at the rim's focus point
+  bend: number; // straight stack → arc on the rim
+  unfurl: number; // stack → wheel
+  focus: number; // the focused sector may open
+  openAll: number; // every blade pitches open
+  ring: number; // wheel → ring: hub, radius, plane
+  settle: number; // blades take the ring's pitch
+  flood: number; // acid flood radius
+  room: number; // lighting turns to the acid room
+};
+export const newAct = (): Act => ({
+  untwist: 0, place: 0, compress: 0, glaze: 0, gaps: 0, fan: 0, stack: 0, bend: 0,
+  unfurl: 0, focus: 0, openAll: 0, ring: 0, settle: 0, flood: 0, room: 0,
+});
+
+// Form parameters at story position u, written into o. Linear 0..1 progress values are eased by the sculpture.
+export function actParams(u: number, o: Act) {
+  o.untwist = clamp01((u - U.close) / 0.4);
+  o.place = clamp01((u - U.close) / 0.44);
+  o.compress = clamp01((u - 2.3) / 0.3);
+  o.glaze = ramp(u, 2.62, 2.7);
+  o.gaps = clamp01((u - 2.7) / 0.14) * (1 - clamp01((u - 4.03) / 0.1));
+  o.fan = clamp01((u - 2.9) / 0.08) * (1 - clamp01((u - U.skillsEnd) / 0.05));
+  o.stack = ramp(u, 4.12, 4.38);
+  o.bend = ramp(u, 4.34, 4.48);
+  o.unfurl = clamp01((u - 4.42) / 0.5);
+  o.focus = ramp(u, 4.86, U.projects);
+  o.openAll = clamp01((u - U.projectsEnd) / 0.4);
+  o.ring = smoother((u - U.projectsEnd) / 0.62);
+  o.settle = ramp(u, 6.7, U.contact);
+  o.flood = ramp(u, 6.42, 6.82);
+  o.room = ramp(u, 6.5, 6.86);
+  return o;
 }

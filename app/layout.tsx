@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "Portfolio of Jaeyoung, an AI-native builder who ships whole products by directing AI.",
 };
 
-export const viewport: Viewport = { themeColor: "#000000" };
+export const viewport: Viewport = { themeColor: "#eceae4" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

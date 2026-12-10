@@ -1,6 +1,6 @@
 import s from "../monolith.module.css";
 
-// Empty scroll length in which the sculpture changes form: the column closes into the block.
+// Empty scroll length in which the sculpture changes form: the column closes into the stack.
 export function Close() {
   return <div id="mn-close" className={`${s.spacer} ${s.spacerClose}`} aria-hidden="true" />;
 }

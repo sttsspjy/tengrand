@@ -29,7 +29,7 @@ export default function Hero() {
         <p className={s.statement} data-statement>
           {profile.statement}
         </p>
-        <p className={s.heroHint} aria-hidden="true">
+        <p className={s.heroHint} data-hero-hint aria-hidden="true">
           <span className={s.mask}>
             <span data-meta className={s.heroHintText}>
               <span className={s.onPointer}>{HINTS[0][0]}</span>
@@ -40,14 +40,14 @@ export default function Hero() {
       </div>
 
       <div className={s.nameWrap}>
-        <h1 id="mn-name" ref={nameRef} className={s.name}>
+        <h1 id="mn-name" ref={nameRef} className={s.name} data-name>
           <span className={s.srOnly}>
             {profile.name}, {profile.role}
           </span>
           {[letters.slice(0, 3), letters.slice(3)].map((part, k) => (
             <span key={k} className={s.namePart} aria-hidden="true">
               {part.map((l, i) => (
-                <span key={i} className={s.letterMask} data-dolly>
+                <span key={i} className={s.letterMask}>
                   <span data-letter className={s.letter}>
                     {l}
                   </span>

@@ -27,7 +27,7 @@ export default function InkText({ text, className, base = 0.13 }: Props) {
             opacity: 1,
             ease: "none",
             stagger: 0.12,
-            scrollTrigger: { trigger: ref.current, start: "top 82%", end: "bottom 52%", scrub: 0.6 },
+            scrollTrigger: { trigger: ref.current, start: "top 82%", end: "bottom 62%", scrub: 0.6 },
           }
         );
       });
