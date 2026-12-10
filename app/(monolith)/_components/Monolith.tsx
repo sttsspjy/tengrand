@@ -8,14 +8,14 @@ import { SplitText } from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
 import Lenis from "lenis";
 import { chapters, profile } from "@/content/profile";
-import { scene, lenisRef, HINTS } from "./state";
+import { scene, lenisRef } from "./state";
 import { startDirector } from "./director";
 import Hero from "./Hero";
 import About from "./About";
 import Capabilities from "./Capabilities";
 import Work from "./Work";
 import Contact, { Footer } from "./Contact";
-import { Core, Shatter } from "./Transit";
+import { Close, Ring } from "./Transit";
 import s from "../monolith.module.css";
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
@@ -23,11 +23,15 @@ gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 const Sculpture = dynamic(() => import("./Sculpture"), { ssr: false });
 
 const NAV = [
-  ["01", chapters.about, "#about"],
-  ["02", chapters.skills, "#skills"],
-  ["03", chapters.work, "#projects"],
-  ["04", chapters.contact, "#contact"],
+  [chapters.about, "#about"],
+  [chapters.skills, "#skills"],
+  [chapters.work, "#projects"],
+  [chapters.contact, "#contact"],
 ] as const;
+
+// Story range in which the sculpture is the wheel and a mouse drag on it scrolls the page.
+const WHEEL_FROM = 4.6;
+const WHEEL_TO = 6.4;
 
 const INTERACTIVE = "a, button, input, textarea, select, label, [data-nodrag]";
 
@@ -35,7 +39,7 @@ export default function Monolith() {
   const root = useRef<HTMLDivElement>(null);
   const stageWrap = useRef<HTMLDivElement>(null);
 
-  // Smooth scroll (Lenis on GSAP's ticker) + pointer: drag to turn, click to strike.
+  // Smooth scroll (Lenis on GSAP's ticker) + pointer: drag to turn (or to roll the wheel), click to strike.
   useEffect(() => {
     const el = root.current!;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -47,12 +51,22 @@ export default function Monolith() {
       y: number;
       lx: number;
       ly: number;
-      t: number;
+      t: number; // time of the last move sample
+      t0: number; // time of the press
       id: number;
       type: string;
       drag: boolean;
+      wheel: boolean; // the drag scrolls the page instead of turning the sculpture
+      sy: number; // scroll position at press
+      vy: number; // smoothed pointer velocity, px/ms
       strike: boolean;
     } | null = null;
+    let lenis: Lenis | null = null;
+    // Follows a scroll target through Lenis with the given lerp; without Lenis it jumps.
+    const scrollToward = (y: number, lerp: number) => {
+      if (lenis) lenis.scrollTo(y, { programmatic: false, lerp });
+      else window.scrollTo(0, y);
+    };
     const setGrab = (on: boolean) => el.toggleAttribute("data-grabbing", on);
     scene.onOver = (over) => el.toggleAttribute("data-over", over);
 
@@ -69,7 +83,12 @@ export default function Monolith() {
         scene.dragging = true;
       }
       if (Math.hypot(dx, dy) > 6) down.strike = false;
-      if (down.drag) {
+      if (down.wheel) {
+        const now = performance.now();
+        down.vy += ((e.clientY - down.ly) / Math.max(1, now - down.t) - down.vy) * 0.4;
+        down.t = now;
+        scrollToward(down.sy - dy, 0.35);
+      } else if (down.drag) {
         scene.dragDX += e.clientX - down.lx;
         scene.dragDY += down.type === "mouse" ? e.clientY - down.ly : 0;
       }
@@ -81,22 +100,26 @@ export default function Monolith() {
       if (e.button !== 0) return;
       const t = e.target as HTMLElement;
       if (t.closest(INTERACTIVE)) return;
-      const drag = e.pointerType === "mouse" && scene.out.over;
+      const over = e.pointerType === "mouse" && scene.out.over;
+      const wheel = over && scene.cu > WHEEL_FROM && scene.cu < WHEEL_TO;
+      const now = performance.now();
       down = {
         x: e.clientX,
         y: e.clientY,
         lx: e.clientX,
         ly: e.clientY,
-        t: performance.now(),
+        t: now,
+        t0: now,
         id: e.pointerId,
         type: e.pointerType,
-        drag,
+        drag: over && !wheel,
+        wheel,
+        sy: window.scrollY,
+        vy: 0,
         strike: true,
       };
-      if (drag) {
-        scene.dragging = true;
-        setGrab(true);
-      }
+      if (over) setGrab(true);
+      if (over && !wheel) scene.dragging = true;
     };
     const onUp = (e: PointerEvent) => {
       if (!down || down.id !== e.pointerId) return;
@@ -105,7 +128,10 @@ export default function Monolith() {
       scene.dragging = false;
       setGrab(false);
       scene.lastInput = performance.now();
-      if (!d.strike || performance.now() - d.t > 450 || reduce) return;
+      // Releasing the wheel throws the page on by the pointer's last velocity.
+      if (d.wheel && !d.strike && performance.now() - d.t < 80)
+        scrollToward(d.sy - (e.clientY - d.y) - d.vy * 320, 0.07);
+      if (!d.strike || performance.now() - d.t0 > 450 || reduce) return;
       if (window.getSelection()?.toString()) return;
       scene.strikes.push({ x: e.clientX, y: e.clientY, amp: 1 });
       ripple(e.clientX, e.clientY);
@@ -144,7 +170,6 @@ export default function Monolith() {
     document.documentElement.addEventListener("pointerleave", onLeave);
     el.addEventListener("mousedown", noSelect);
 
-    let lenis: Lenis | null = null;
     let tick: ((t: number) => void) | null = null;
     if (!reduce) {
       lenis = new Lenis({ duration: 1.15, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)) });
@@ -174,7 +199,6 @@ export default function Monolith() {
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       scene.reduced = reduce;
 
-      // Created after the children so the Work pin is already measured.
       const stop = startDirector(el);
 
       // Nav hides while scrolling down, returns on scroll up; gains a backing once off the top.
@@ -267,19 +291,17 @@ export default function Monolith() {
       </div>
 
       <nav className={`${s.grid} ${s.nav}`} aria-label="Primary">
-        <a href="#top" className={`${s.navBrand} ${s.mask}`} onClick={(e) => onNav(e, "#top")}>
+        <a href="#top" data-brand className={`${s.navBrand} ${s.mask}`} onClick={(e) => onNav(e, "#top")}>
           <span data-nav>
             <i className={s.dot} aria-hidden="true" />
             {profile.name}
-            <span className={s.navWorld}>Monolith</span>
           </span>
         </a>
         <ul className={s.navList}>
-          {NAV.map(([n, label, href]) => (
+          {NAV.map(([label, href]) => (
             <li key={href} className={s.mask}>
               <a data-nav href={href} onClick={(e) => onNav(e, href)} className={s.navLink}>
-                <span className={s.navNum}>{n}</span>
-                <span className={s.navText}>{label}</span>
+                {label}
               </a>
             </li>
           ))}
@@ -287,27 +309,22 @@ export default function Monolith() {
       </nav>
 
       <div className={`${s.grid} ${s.hud}`} data-hud aria-hidden="true">
-        <p className={s.hudAct}>
-          <span className={s.hudLabel}>Monolith</span>
-          <span data-hud-chapter>00 {chapters.intro}</span>
+        <p className={s.hudChapter} data-hud-chapter>
+          {chapters.intro}
         </p>
         <span className={s.hudTrack}>
           <span data-hud-bar />
-          <i style={{ left: `${(2.5 / 7) * 100}%` }} />
-          <i style={{ left: `${(5.5 / 7) * 100}%` }} />
         </span>
-        <p className={s.hudHint}>
-          <span data-hud-hint>{HINTS[1][0]}</span>
-        </p>
+        <p className={s.hudHint} data-hud-hint />
       </div>
 
       <main className={s.main}>
         <Hero />
         <About />
-        <Core />
+        <Close />
         <Capabilities />
         <Work />
-        <Shatter />
+        <Ring />
         <Contact />
       </main>
       <Footer />

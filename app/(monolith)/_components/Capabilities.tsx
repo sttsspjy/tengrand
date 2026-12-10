@@ -1,125 +1,110 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import gsap from "gsap";
 import { capabilities, chapters } from "@/content/profile";
-import { scene } from "./state";
+import { scene, lenisRef } from "./state";
+import { U } from "./story";
 import s from "../monolith.module.css";
 
-const pad = (n: number) => String(n).padStart(2, "0");
+// Story position from which the first group opens: the stage is then almost in place.
+const OPEN_U = U.skills - 0.16;
 
-// Desktop: index list (left) drives a fixed-size detail plate (right); panels swap by masked
-// transform/opacity only, so the page never reflows. Mobile: every group is listed in full.
+// Sticky stage: the section's scroll length scrubs the focused group (scene.skill, written by the director).
+// Every group keeps its own panel in the DOM; panels share one fixed area and swap by transform/opacity only.
+// With reduced motion the same markup lays out as a static list of all groups.
 export default function Capabilities() {
-  const [active, setActive] = useState(0);
-  // Each row strikes the blade wall from the row's right end, so the ripple starts where the eye already is.
-  const pulse = (e: { currentTarget: HTMLElement }, amp = 0.6) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    scene.strikes.push({ x: r.right, y: r.top + r.height / 2, amp });
+  const scroller = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const groups = Array.from(list.current!.children) as HTMLElement[];
+    const buttons = groups.map((g) => g.querySelector("button")!);
+    let shown = -2;
+    const tick = () => {
+      const a = scene.reduced || scene.cu < OPEN_U ? -1 : Math.round(scene.skill);
+      if (a === shown) return;
+      shown = a;
+      groups.forEach((g, i) => {
+        g.toggleAttribute("data-active", i === a);
+        if (i === a) buttons[i].setAttribute("aria-current", "true");
+        else buttons[i].removeAttribute("aria-current");
+      });
+    };
+    gsap.ticker.add(tick);
+    return () => gsap.ticker.remove(tick);
+  }, []);
+
+  // Scrolls to the middle of group i's step, where scene.skill equals i.
+  const go = (i: number) => {
+    const el = scroller.current!;
+    if (scene.reduced || !lenisRef.current) {
+      list.current!.children[i].scrollIntoView({ block: "center" });
+      return;
+    }
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const span = el.offsetHeight - window.innerHeight;
+    lenisRef.current.scrollTo(top + ((i + 0.5) / capabilities.length) * span, { duration: 1.1 });
+  };
+  const hover = (i: number) => {
+    scene.skillHover = i;
   };
 
   return (
-    <section tabIndex={-1} id="skills" className={`${s.act2} ${s.section}`} aria-labelledby="mn-cap-h">
+    <section tabIndex={-1} id="skills" className={`${s.act1} ${s.section}`} aria-labelledby="mn-cap-h">
       <header className={`${s.grid} ${s.secHead}`} data-plane data-ax="-30" data-ay="18" data-dz="280">
-        <span className={s.label}>(02)</span>
         <h2 id="mn-cap-h" className={s.secTitle}>
           {chapters.skills}
         </h2>
       </header>
 
-      <div className={`${s.grid} ${s.capWrap}`} data-plane data-ax="10" data-ay="-12" data-dz="160">
-        <ol className={s.capList}>
-          {capabilities.map((c, i) => {
-            const on = active === i;
-            return (
-              <li key={c.id} className={s.capRow} data-active={on || undefined}>
-                <h3 className={s.capH}>
+      <div
+        ref={scroller}
+        className={s.skillScroll}
+        data-skill-scroll
+        style={{ "--groups": capabilities.length } as CSSProperties}
+      >
+        <div className={`${s.grid} ${s.skillStage}`}>
+          <ol ref={list} className={s.skillList}>
+            {capabilities.map((c, i) => (
+              <li key={c.id} className={s.skillGroup}>
+                <h3 className={s.skillH}>
                   <button
                     type="button"
-                    className={s.capBtn}
-                    aria-expanded={on}
-                    aria-controls={`mn-cap-${c.id}`}
-                    onClick={(e) => {
-                      setActive(i);
-                      pulse(e, 0.9);
-                    }}
-                    onFocus={() => setActive(i)}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType !== "mouse") return;
-                      setActive(i);
-                      pulse(e);
-                    }}
+                    id={`mn-skill-${c.id}`}
+                    className={s.skillBtn}
+                    aria-controls={`mn-skill-panel-${c.id}`}
+                    onClick={() => go(i)}
+                    onPointerEnter={(e) => e.pointerType === "mouse" && hover(i)}
+                    onPointerLeave={() => hover(-1)}
+                    onFocus={(e) => e.currentTarget.matches(":focus-visible") && hover(i)}
+                    onBlur={() => hover(-1)}
                   >
-                    <span className={s.capNum}>{pad(i + 1)}</span>
-                    <span className={s.capTitle}>
-                      <span className={s.capTitleText}>{c.title}</span>
-                      <span className={s.capLeader} aria-hidden="true">
-                        <span />
-                      </span>
-                    </span>
-                    <span className={s.capCount}>
-                      {pad(c.items.length)}
-                      <span className={s.srOnly}> items</span>
-                    </span>
+                    {c.title}
                   </button>
                 </h3>
-                <div className={s.capInline}>
-                  <p>{c.line}</p>
-                  <ol>
+                <div
+                  id={`mn-skill-panel-${c.id}`}
+                  role="group"
+                  aria-labelledby={`mn-skill-${c.id}`}
+                  className={s.skillPanel}
+                >
+                  <p className={`${s.skillClaim} ${s.mask}`}>
+                    <span className={s.skillRise}>{c.line}</span>
+                  </p>
+                  <ul className={s.skillItems}>
                     {c.items.map((it, j) => (
-                      <li key={it}>
-                        <span className={s.capItemNum}>
-                          {pad(i + 1)}.{j + 1}
+                      <li key={it} className={s.mask}>
+                        <span className={s.skillRise} style={{ "--i": j + 1 } as CSSProperties}>
+                          {it}
                         </span>
-                        {it}
                       </li>
                     ))}
-                  </ol>
+                  </ul>
                 </div>
               </li>
-            );
-          })}
-        </ol>
-
-        <div className={s.capDetail}>
-          {capabilities.map((c, i) => {
-            const on = active === i;
-            return (
-              <div
-                key={c.id}
-                id={`mn-cap-${c.id}`}
-                role="region"
-                aria-label={c.title}
-                className={s.capPanel}
-                data-active={on || undefined}
-                aria-hidden={!on}
-                inert={!on}
-              >
-                <p className={`${s.capPanelHead} ${s.mask}`}>
-                  <span className={s.capRise} style={{ "--d": "0ms" } as CSSProperties}>
-                    <span className={s.capPanelBig}>{pad(i + 1)}</span>
-                    <span className={s.label}>{c.title}</span>
-                  </span>
-                </p>
-                <p className={`${s.capLine} ${s.mask}`}>
-                  <span className={s.capRise} style={{ "--d": "60ms" } as CSSProperties}>
-                    {c.line}
-                  </span>
-                </p>
-                <ol className={s.capItems}>
-                  {c.items.map((it, j) => (
-                    <li key={it} className={s.capItem}>
-                      <span className={s.capRise} style={{ "--d": `${j * 45 + 120}ms` } as CSSProperties}>
-                        <span className={s.capItemNum}>
-                          {pad(i + 1)}.{j + 1}
-                        </span>
-                        <span className={s.capItemName}>{it}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            );
-          })}
+            ))}
+          </ol>
         </div>
       </div>
     </section>

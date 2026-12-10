@@ -1,6 +1,6 @@
 // Shared mutable scroll/pointer/interaction state read by the WebGL loop and the DOM camera. Never React state.
 export const scene = {
-  u: 0, // story position from scroll: 0 hero · 1 about · 2→3 core transit · 3 capabilities · 4→5 work · 5→6 shatter · 6→7 contact
+  u: 0, // story position from scroll, 0..8 (see story.ts U)
   cu: 0, // damped story position (written by the DOM loop, read by everything visual)
   act: 1,
   skill: 0, // focused skill group as a float 0..SKILL_GROUPS-1 (written by the director)
@@ -32,10 +32,11 @@ export const scene = {
   onOver: null as null | ((over: boolean) => void),
 };
 
-// One interaction hint per act (one per toy): [pointer, touch].
+// One interaction hint per sculpture form: [pointer, touch]. 0 swoop/column · 1 Skills deck · 2 Projects wheel · 3 Contact ring.
 export const HINTS: Record<number, [string, string]> = {
-  1: ["Drag to turn, click to strike", "Swipe to turn, tap to strike"],
-  2: ["Click to ripple the wall", "Tap to ripple the wall"],
+  0: ["Drag to turn, click to strike", "Swipe to turn, tap to strike"],
+  1: ["Scroll to open the deck", "Scroll to open the deck"],
+  2: ["Drag the wheel to scroll", "Scroll to turn the wheel"],
   3: ["Drag to spin the ring", "Swipe to spin the ring"],
 };
 

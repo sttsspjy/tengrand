@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { chapters, profile } from "@/content/profile";
+import { profile } from "@/content/profile";
 import { HINTS } from "./state";
 import { useFitText } from "./useFitText";
 import s from "../monolith.module.css";
@@ -25,22 +25,15 @@ export default function Hero() {
         ))}
       </div>
 
-      <div className={`${s.grid} ${s.heroMid}`} data-plane data-ax="-12" data-ay="-18" data-dz="300">
-        <p className={s.heroCaption}>
-          <span className={s.mask}>
-            <span data-meta className={s.label}>
-              (00) {chapters.intro}
-            </span>
-          </span>
-        </p>
+      <div className={`${s.grid} ${s.heroMid}`} data-plane data-ax="-8" data-ay="-10" data-dz="220">
         <p className={s.statement} data-statement>
           {profile.statement}
         </p>
         <p className={s.heroHint} aria-hidden="true">
           <span className={s.mask}>
             <span data-meta className={s.heroHintText}>
-              <span className={s.onPointer}>{HINTS[1][0]}</span>
-              <span className={s.onTouch}>{HINTS[1][1]}</span>
+              <span className={s.onPointer}>{HINTS[0][0]}</span>
+              <span className={s.onTouch}>{HINTS[0][1]}</span>
             </span>
           </span>
         </p>

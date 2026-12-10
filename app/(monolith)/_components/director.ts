@@ -1,12 +1,19 @@
-// DOM camera: maps scroll to the story position, damps it, and drives every DOM layer that travels with the
-// WebGL camera (perspective content planes, the hero name dolly, transit typography, HUD, act switches).
+// DOM camera: maps scroll to the story position, damps it, writes the shared scene state the sculpture reads,
+// and drives the DOM layers that depend on it (perspective content planes, the hero name dolly, HUD, palette).
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { chapters } from "@/content/profile";
 import { scene, lenisRef, HINTS } from "./state";
-import { actOf, actParams, clamp01, cubicOut, ramp, smooth } from "./timeline";
+import { ACID_U, PROJECT_COUNT, SKILL_GROUPS, U, actOf, clamp01, smooth } from "./story";
 
 const CHAPTERS = [chapters.intro, chapters.about, chapters.skills, chapters.work, chapters.contact];
+
+// Sculpture form at a story position, switching where the next form's interaction starts to apply:
+// 0 swoop/column · 1 deck · 2 wheel · 3 ring.
+const formOf = (u: number) => (u < 2.85 ? 0 : u < 4.6 ? 1 : u < ACID_U ? 2 : 3);
+
+// Share of the viewport height, at the top and at the bottom, in which a content plane tilts.
+const EDGE = 0.2;
 
 type Plane = { el: HTMLElement; st: ScrollTrigger; ax: number; ay: number; az: number; dz: number; last: string };
 
@@ -28,9 +35,12 @@ export function startDirector(root: HTMLElement) {
 
   // ── story marks (scroll px → u) ──
   const stAbout = ScrollTrigger.create({ trigger: "#about", start: "top 12%" });
-  const stCore = ScrollTrigger.create({ trigger: "#mn-core", start: "top top", end: "bottom bottom" });
-  const stShatter = ScrollTrigger.create({ trigger: "#mn-shatter", start: "top top", end: "bottom bottom" });
-  const stWorkFallback = ScrollTrigger.create({ trigger: "#projects", start: "top 40%", end: "bottom 60%" });
+  const stClose = ScrollTrigger.create({ trigger: "#mn-close", start: "top 50%" });
+  const stSkills = ScrollTrigger.create({ trigger: "[data-skill-scroll]", start: "top top", end: "bottom bottom" });
+  const stSpreads = q<HTMLElement>("[data-spread]").map((el) =>
+    ScrollTrigger.create({ trigger: el, start: "center center" })
+  );
+  const stContact = ScrollTrigger.create({ trigger: "#contact", start: "top 12%" });
   const stHero = ScrollTrigger.create({ trigger: "#top", start: "top top", end: "bottom top" });
   // Chapter heads: each fires when its section heading (top padding below the section top) enters the viewport.
   const heads = ["#about", "#skills", "#projects", "#contact"].map((sel) => {
@@ -42,31 +52,41 @@ export function startDirector(root: HTMLElement) {
   });
   const debug = new URLSearchParams(window.location.search).has("debug");
   let marks: [number, number][] = [];
+  let centres: number[] = []; // scroll position at which each project spread is centred
+  let pitch = 1; // mean scroll distance between consecutive spreads
   let maxY = 1;
+  let vh = window.innerHeight;
   const build = () => {
     maxY = ScrollTrigger.maxScroll(window);
-    const pin = ScrollTrigger.getById("mn-work-pin");
-    const w = pin ?? stWorkFallback;
+    vh = window.innerHeight;
+    centres = stSpreads.map((s) => s.start);
+    const first = centres[0];
+    const last = centres[centres.length - 1];
+    pitch = Math.max(1, (last - first) / Math.max(1, centres.length - 1));
     const raw: [number, number][] = [
-      [0, 0],
-      [stAbout.start, 1],
-      [stCore.start, 2],
-      [stCore.end, 3],
-      [w.start, 4],
-      [w.end, 5],
-      [stShatter.start, 5],
-      [stShatter.end, 6],
-      [ScrollTrigger.maxScroll(window), 7],
+      [0, U.hero],
+      [stAbout.start, U.about],
+      [stClose.start, U.close],
+      [stSkills.start, U.skills],
+      [stSkills.end, U.skillsEnd],
+      [first, U.projects],
+      [last, U.projectsEnd],
+      [stContact.start, U.contact],
+      [maxY, U.end],
     ];
     for (let i = 1; i < raw.length; i++) raw[i][0] = Math.max(raw[i][0], raw[i - 1][0]);
     marks = raw;
-    if (debug) (window as unknown as { __mnMarks?: [number, number][] }).__mnMarks = raw;
+    if (debug) {
+      const w = window as unknown as { __mnMarks?: [number, number][]; __mnScene?: typeof scene };
+      w.__mnMarks = raw;
+      w.__mnScene = scene;
+    }
   };
   build();
   ScrollTrigger.addEventListener("refresh", build);
 
   const uAt = (y: number) => {
-    if (y <= marks[0][0]) return 0;
+    if (y <= marks[0][0]) return U.hero;
     for (let i = 1; i < marks.length; i++) {
       const [y1, u1] = marks[i];
       if (y < y1) {
@@ -74,7 +94,16 @@ export function startDirector(root: HTMLElement) {
         return u0 + ((u1 - u0) * (y - y0)) / Math.max(1, y1 - y0);
       }
     }
-    return 7;
+    return U.end;
+  };
+  // Float project index at a scroll position: k exactly where spread k is centred.
+  const projectAt = (y: number) => {
+    const n = centres.length;
+    if (n < 2 || y <= centres[0]) return 0;
+    for (let k = 1; k < n; k++) {
+      if (y < centres[k]) return k - 1 + (y - centres[k - 1]) / Math.max(1, centres[k] - centres[k - 1]);
+    }
+    return n - 1;
   };
 
   // ── content planes ──
@@ -88,20 +117,15 @@ export function startDirector(root: HTMLElement) {
     last: "",
   }));
   const dolly = q<HTMLElement>("[data-dolly]");
+  // ScrollTrigger measures bounding boxes, so planes are flattened while it measures.
+  const flatten = () => {
+    for (const p of planes) {
+      p.el.style.transform = "none";
+      p.last = "none";
+    }
+  };
+  ScrollTrigger.addEventListener("refreshInit", flatten);
 
-  // ── transit layers ──
-  const coreEl = one<HTMLElement>('[data-transit="core"]')!;
-  const shatterEl = one<HTMLElement>('[data-transit="shatter"]')!;
-  const coreStick = coreEl.firstElementChild as HTMLElement;
-  const shatterStick = shatterEl.firstElementChild as HTMLElement;
-  let lastCoreVis = -1;
-  let lastShatterVis = -1;
-  const words = q<HTMLElement>("[data-tw]");
-  const card = one<HTMLElement>("[data-ti]")!;
-  const from = q<HTMLElement>("[data-sl]");
-  const to = q<HTMLElement>("[data-as]");
-  const fromWrap = one<HTMLElement>('[data-word="from"]')!;
-  const toWrap = one<HTMLElement>('[data-word="to"]')!;
   const hudChapter = one<HTMLElement>("[data-hud-chapter]");
   const hudHint = one<HTMLElement>("[data-hud-hint]");
   const hudBar = one<HTMLElement>("[data-hud-bar]");
@@ -109,28 +133,44 @@ export function startDirector(root: HTMLElement) {
   const amp = narrow ? 0.55 : 1;
   let cu = -1;
   let act = 0;
+  let form = -1;
   let chapter = -1;
   let lean = 0;
   let tpx = 0;
   let tpy = 0;
-  let coreInk = false;
   let heroFlag = false;
   let dimFlag = false;
+  let lastHp = -1;
 
   const tick = (_t: number, dtMs: number) => {
     const dt = Math.min(dtMs / 1000, 0.05);
-    let u = uAt(window.scrollY);
+    const y = window.scrollY;
+    let u = uAt(y);
     if (reduce) {
-      if (u > 2 && u < 3) u = u < 2.5 ? 2 : 3;
-      if (u > 5 && u < 6) u = u < 5.5 ? 5 : 6;
+      // The three transits become cuts.
+      if (u > U.close && u < U.skills) u = u < 2.5 ? U.close : U.skills;
+      if (u > U.skillsEnd && u < U.projects) u = u < 4.5 ? U.skillsEnd : U.projects;
+      if (u > U.projectsEnd && u < U.contact) u = u < 6.5 ? U.projectsEnd : U.contact;
     }
     scene.u = u;
     if (cu < 0 || reduce) cu = u;
     else cu += (u - cu) * (1 - Math.exp(-dt * 6.5));
     if (Math.abs(cu - u) < 0.0004) cu = u;
     scene.cu = cu;
+    scene.skill = Math.max(
+      0,
+      Math.min(SKILL_GROUPS - 1, ((cu - U.skills) / (U.skillsEnd - U.skills)) * SKILL_GROUPS - 0.5)
+    );
+    // The damped position mapped back to scroll px keeps the index exact for spreads of unequal height.
+    const c0 = centres[0];
+    const c1 = centres[centres.length - 1];
+    const span = clamp01((cu - U.projects) / (U.projectsEnd - U.projects));
+    scene.project = Math.max(0, Math.min(PROJECT_COUNT - 1, projectAt(c0 + span * (c1 - c0))));
+    // Geared to the scroll position the DOM is painted at, so the rim and the text move together.
+    scene.roll = ((y - c0) * Math.PI * 2) / (PROJECT_COUNT * pitch);
 
-    const dim = narrow && cu > 3.06 && cu < 4.96;
+    // Reduced motion on a narrow screen: the static skills list scrolls across the sculpture's band, so it fades back.
+    const dim = reduce && narrow && cu > 2.5 && cu < 4.5;
     if (dim !== dimFlag) {
       dimFlag = dim;
       root.toggleAttribute("data-dim", dim);
@@ -145,46 +185,55 @@ export function startDirector(root: HTMLElement) {
       act = a;
       root.dataset.act = String(a);
       scene.act = a;
-      if (hudHint) {
-        hudHint.textContent = HINTS[a][touch ? 1 : 0];
-        hudHint.classList.remove("mn-flash");
+    }
+    // The hint shows for a few seconds each time the sculpture takes a new form; the hero carries its own copy.
+    const f = formOf(cu);
+    if (f !== form) {
+      const first = form < 0;
+      form = f;
+      if (hudHint && !(first && inHero)) {
+        hudHint.textContent = HINTS[f][touch ? 1 : 0];
+        hudHint.classList.remove("mn-hint");
         void hudHint.offsetWidth;
-        hudHint.classList.add("mn-flash");
+        hudHint.classList.add("mn-hint");
       }
     }
-    // Skills also starts when its title card arrives in the core transit.
     let ch = 0;
-    const y = window.scrollY;
     heads.forEach((h, i) => {
-      if (y >= h.start || (i === 1 && cu >= 2.7)) ch = i + 1;
+      if (y >= h.start) ch = i + 1;
     });
     if (ch !== chapter) {
       chapter = ch;
-      if (hudChapter) hudChapter.textContent = `${String(ch).padStart(2, "0")} ${CHAPTERS[ch]}`;
+      if (hudChapter) hudChapter.textContent = CHAPTERS[ch];
     }
-    if (hudBar) hudBar.style.transform = `scaleX(${(cu / 7).toFixed(4)})`;
+    if (hudBar) hudBar.style.transform = `scaleX(${(cu / U.end).toFixed(4)})`;
     if (reduce) return;
 
-    // velocity lean + pointer tilt shared by every plane
+    // velocity lean + pointer tilt, both scaled by the plane's own tilt amount so a flat plane stays flat
     const v = lenisRef.current?.velocity ?? 0;
-    lean += (Math.max(-5, Math.min(5, v * 0.09)) - lean) * (1 - Math.exp(-dt * 5));
+    lean += (Math.max(-4, Math.min(4, v * 0.07)) - lean) * (1 - Math.exp(-dt * 5));
     tpx += (scene.px - tpx) * (1 - Math.exp(-dt * 3));
     tpy += (scene.py - tpy) * (1 - Math.exp(-dt * 3));
 
+    const zone = EDGE * vh;
     for (const p of planes) {
-      // Planes already on screen at load stay flat until they start leaving.
-      // Planes near the page end flatten at the furthest reachable progress instead of mid-screen.
-      const span = Math.max(1, p.st.end - p.st.start);
-      const p0 = p.st.start < 0 ? -p.st.start / span : 0;
-      const mid = Math.min(0.5, ((maxY - p.st.start) / span) * 0.85);
-      const pr = p.st.progress;
-      const c = p0 > 0 ? (pr <= p0 ? 0 : -(pr - p0) / (1 - p0)) : pr < mid ? 1 - pr / mid : -(pr - mid) / (1 - mid);
-      const e = Math.sign(c) * smooth((Math.abs(c) - 0.1) / 0.9);
-      const rx = (p.ax * e + lean + -tpy * 1.4) * amp;
-      const ry = (p.ay * e + tpx * 1.8) * amp;
-      const rz = p.az * e * amp;
-      const z = -p.dz * Math.abs(e) * amp;
-      const str = `perspective(1600px) translate3d(0,0,${z.toFixed(1)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+      // e: +1 entering at the bottom edge → 0 across the middle of the viewport → −1 leaving at the top edge.
+      // A plane that can never rise out of the bottom zone flattens at its highest reachable position instead.
+      // One that rests inside the top zone at scroll 0 starts leaving from that rest position.
+      const top = p.st.start + vh - y;
+      const bottom = p.st.end - y;
+      const flatTop = Math.max(vh - zone, p.st.start + vh - maxY);
+      const out = Math.min(zone, p.st.end);
+      const e = top > flatTop ? smooth((top - flatTop) / zone) : bottom < out ? -smooth((out - bottom) / out) : 0;
+      let str = "none";
+      if (e !== 0) {
+        const k = Math.abs(e);
+        const rx = (p.ax * e + (lean - tpy * 0.6) * k) * amp;
+        const ry = (p.ay * e + tpx * 0.8 * k) * amp;
+        const rz = p.az * e * amp;
+        const z = -p.dz * k * amp;
+        str = `perspective(1600px) translate3d(0,0,${z.toFixed(1)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+      }
       if (str !== p.last) {
         p.el.style.transform = str;
         p.last = str;
@@ -193,6 +242,8 @@ export function startDirector(root: HTMLElement) {
 
     // hero name: the camera dollies through the letters as the hero leaves
     const hp = stHero.progress;
+    if (hp === lastHp) return;
+    lastHp = hp;
     dolly.forEach((el, k) => {
       const r = rnd(k, 1);
       const off = k - (dolly.length - 1) / 2;
@@ -203,68 +254,15 @@ export function startDirector(root: HTMLElement) {
           : `perspective(900px) translate3d(${(off * hp * 90).toFixed(1)}px, ${(-hp * (120 + r * 260)).toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${(off * hp * 9).toFixed(2)}deg)`;
       el.style.opacity = String(1 - smooth(hp * 1.5 - r * 0.2));
     });
-
-    const A = actParams(cu);
-
-    // core transit: words pass the camera in sequence, rolling with the barrel spin
-    const coreVis = ramp(cu, 1.88, 2.02) * (1 - ramp(cu, 3.02, 3.16));
-    const shatterVis = ramp(cu, 4.9, 5.02) * (1 - ramp(cu, 6.02, 6.16));
-    if (Math.abs(coreVis - lastCoreVis) > 0.001) coreStick.style.opacity = (lastCoreVis = coreVis).toFixed(3);
-    if (Math.abs(shatterVis - lastShatterVis) > 0.001) shatterStick.style.opacity = (lastShatterVis = shatterVis).toFixed(3);
-    if (cu > 1.86 && cu < 3.2) {
-      const spin = (scene.out.roll * 180) / Math.PI;
-      // Words sit on the tunnel wall evenly spaced around it: far away they converge on the vanishing point,
-      // close up perspective throws them outward past the lens.
-      const R = window.innerHeight * 0.2;
-      words.forEach((w, k) => {
-        const pass = 2.34 + k * 0.09;
-        const z = (cu - pass) * 5200;
-        const o = clamp01((z + 2600) / 700) * (1 - clamp01((z - 200) / 420));
-        w.style.opacity = o.toFixed(3);
-        w.style.transform = `perspective(800px) translate3d(-50%, -50%, ${Math.min(z, 700).toFixed(0)}px) rotateZ(${(-spin + (k * 360) / words.length - 20).toFixed(2)}deg) translateY(${(-R).toFixed(0)}px)`;
-      });
-      const ct = ramp(cu, 2.7, 2.98);
-      card.style.opacity = ct.toFixed(3);
-      card.style.transform = `perspective(1000px) translate3d(0, 0, ${(-(1 - ct) * 2600).toFixed(0)}px) rotateX(${((1 - ct) * 28).toFixed(2)}deg)`;
-      const ink = A.flood1 > 0.55;
-      if (ink !== coreInk) {
-        coreInk = ink;
-        coreEl.toggleAttribute("data-ink", ink);
-      }
-    }
-
-    // shatter transit: the outgoing chapter word trembles and scatters with the blades, the name reassembles from debris
-    if (cu > 4.88 && cu < 6.2) {
-      const sc = cubicOut((cu - 5.12) / 0.3);
-      const tr = A.tremble;
-      const fo = 1 - ramp(cu, 5.3, 5.46);
-      fromWrap.style.opacity = (ramp(cu, 4.8, 4.98) * fo).toFixed(3);
-      const tnow = performance.now() / 1000;
-      from.forEach((el, i) => {
-        const jx = Math.sin(tnow * 47 + i * 3) * tr * 6;
-        const jy = Math.sin(tnow * 41 + i * 5) * tr * 4;
-        const x = (rnd(i, 2) - 0.5) * 1400 * sc + jx;
-        const y = (rnd(i, 3) - 0.5) * 900 * sc + jy;
-        const z = (200 + rnd(i, 4) * 900) * sc;
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(0)}px) rotateX(${(rnd(i, 5) * 540 * sc).toFixed(1)}deg) rotateY(${((rnd(i, 6) - 0.5) * 540 * sc).toFixed(1)}deg) rotateZ(${((rnd(i, 7) - 0.5) * 240 * sc).toFixed(1)}deg)`;
-      });
-      const as = smooth((cu - 5.6) / 0.36);
-      toWrap.style.opacity = ramp(cu, 5.54, 5.7).toFixed(3);
-      to.forEach((el, i) => {
-        const k = 1 - smooth(as * 1.25 - rnd(i + 20, 1) * 0.25);
-        const x = (rnd(i + 20, 2) - 0.5) * 1600 * k;
-        const y = (rnd(i + 20, 3) - 0.5) * 1000 * k;
-        const z = (300 + rnd(i + 20, 4) * 900) * k;
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(0)}px) rotateX(${(rnd(i + 20, 5) * 400 * k).toFixed(1)}deg) rotateY(${((rnd(i + 20, 6) - 0.5) * 400 * k).toFixed(1)}deg) rotateZ(${((rnd(i + 20, 7) - 0.5) * 200 * k).toFixed(1)}deg)`;
-      });
-      shatterEl.toggleAttribute("data-acid", A.flood2 > 0.6);
-    }
   };
 
   gsap.ticker.add(tick);
   return () => {
     gsap.ticker.remove(tick);
     ScrollTrigger.removeEventListener("refresh", build);
-    [stAbout, stCore, stShatter, stWorkFallback, stHero, ...heads, ...planes.map((p) => p.st)].forEach((s) => s.kill());
+    ScrollTrigger.removeEventListener("refreshInit", flatten);
+    [stAbout, stClose, stSkills, ...stSpreads, stContact, stHero, ...heads, ...planes.map((p) => p.st)].forEach((s) =>
+      s.kill()
+    );
   };
 }
