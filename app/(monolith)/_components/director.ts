@@ -93,6 +93,8 @@ export function startDirector(root: HTMLElement) {
     ScrollTrigger.create({ trigger: `${sel} [data-head]`, start: "top bottom" })
   );
   const stStageHead = ScrollTrigger.create({ trigger: "[data-skill-scroll]", start: "top+=64 bottom" });
+  // Reduced motion: the static skills list reaches the sculpture once its top is three quarters down the viewport.
+  const stList = ScrollTrigger.create({ trigger: "[data-skill-list]", start: "top 75%" });
   const debug = new URLSearchParams(window.location.search).has("debug");
   let marks: [number, number][] = [];
   let centres: number[] = []; // scroll position at which each project spread is centred
@@ -255,8 +257,9 @@ export function startDirector(root: HTMLElement) {
       scene.roll = turnAt(y) * turns;
     }
 
-    // Reduced motion on a stacked layout: the static skills list scrolls across the sculpture's band, so it fades back.
-    const dim = reduce && scene.stacked && cu > 2.5 && cu < 4.5;
+    // Reduced motion on a stacked layout: the static skills list scrolls across the sculpture, so it fades back from
+    // the moment the list reaches it until the story steps on to Projects.
+    const dim = reduce && scene.stacked && y >= stList.start && cu < 4.5;
     if (dim !== dimFlag) {
       dimFlag = dim;
       root.toggleAttribute("data-dim", dim);
@@ -364,7 +367,7 @@ export function startDirector(root: HTMLElement) {
     for (const m of queries) m.removeEventListener("change", flags);
     ScrollTrigger.removeEventListener("refresh", build);
     ScrollTrigger.removeEventListener("refreshInit", flatten);
-    for (const s of [stAbout, stClose, stSkills, stContact, stStageHead, ...stSpreads, ...stHeads]) s.kill();
+    for (const s of [stAbout, stClose, stSkills, stContact, stStageHead, stList, ...stSpreads, ...stHeads]) s.kill();
     for (const p of planes) p.st.kill();
   };
   return { stop, landing };
