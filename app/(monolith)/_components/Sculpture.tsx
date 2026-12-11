@@ -1,6 +1,6 @@
 "use client";
 
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type RootState } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -938,12 +938,14 @@ function World({ count }: { count: number }) {
 // for a form's idle motion, and not at all while a still form is settled or under reduced motion.
 // Owns the resolution: device ratio capped by MAX_DPR and the pixel budget, stepped down when busy frames
 // run slower than the display's refresh and back up after a calm stretch.
-function Scheduler({ onDpr }: { onDpr: (dpr: number) => void }) {
+// onFirst runs once, right after the first frame is drawn.
+function Scheduler({ onDpr, onFirst }: { onDpr: (dpr: number) => void; onFirst?: () => void }) {
   const advance = useThree((s) => s.advance);
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const tier = useRef(0);
   const dims = useRef(size);
+  const first = useRef(onFirst);
 
   useLayoutEffect(() => {
     dims.current = size;
@@ -952,6 +954,8 @@ function Scheduler({ onDpr }: { onDpr: (dpr: number) => void }) {
   // a resize or resolution change clears the buffer: redraw in the same task
   useLayoutEffect(() => {
     advance(performance.now() / 1000);
+    first.current?.();
+    first.current = undefined;
   }, [size, dpr, advance]);
 
   useEffect(() => {
@@ -1040,6 +1044,22 @@ export default function Sculpture({ onReady }: { onReady?: () => void }) {
   const [dpr, setDpr] = useState(() =>
     typeof window !== "undefined" ? dprFor(window.innerWidth, window.innerHeight, 0) : 1
   );
+  // True once the scene's shaders have compiled; nothing is drawn before then.
+  const [warm, setWarm] = useState(false);
+
+  // Compiles the shaders off the main thread (KHR_parallel_shader_compile where available), so the first frame does
+  // not block the page while the driver compiles them. Drawing starts anyway after 2 s if the driver never reports
+  // the programs ready.
+  const onCreated = (st: RootState) => {
+    let compiled: Promise<unknown>;
+    try {
+      compiled = st.gl.compileAsync(st.scene, st.camera);
+    } catch {
+      compiled = Promise.resolve();
+    }
+    const timeout = new Promise((done) => setTimeout(done, 2000));
+    Promise.race([compiled.catch(() => {}), timeout]).then(() => setWarm(true));
+  };
 
   return (
     <Canvas
@@ -1048,11 +1068,11 @@ export default function Sculpture({ onReady }: { onReady?: () => void }) {
       frameloop="never"
       camera={{ fov: BASE_FOV, position: [0, 0, 10], near: 0.3, far: 80 }}
       gl={{ antialias: true, alpha: false, powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping }}
-      onCreated={() => onReady?.()}
+      onCreated={onCreated}
       style={{ position: "absolute", inset: 0 }}
     >
       <World count={count} />
-      <Scheduler onDpr={setDpr} />
+      {warm && <Scheduler onDpr={setDpr} onFirst={onReady} />}
     </Canvas>
   );
 }
