@@ -31,6 +31,10 @@ float trees(vec3 P){ float s=1.; vec2 G=P.xz-uSun.xz/max(uSun.y,.05)*P.y; float 
     a+=sin(uWind+h*.5+a*20.)*.00016*h; float w=.0102*h/max(uSun.y,.1), lod=log2(max(1.,w*22.)); vec2 r=w*.5*vec2(1./46.,1./14.); float v=0.;
     for(int j=0;j<4;j++) v+=textureLod(tTree,vec2(a,h/14.)+disk(j,4.,ph)*r,lod).r; s*=1.-uTr[i].z*v*.25*smoothstep(0.,.05,1.-a); } return s; }
 float crowdAt(vec3 P){ vec2 q=(P.xz-uDenR.xy)/uDenR.zw+.5; return textureLod(uDen,q,0.).r; }
+// the air between here and there, and the sky low down: paler and warmer towards the sun
+uniform vec3 uAir, uAirA, uAirB;
+vec3 rim(vec2 d){ float s=dot(normalize(d),normalize(uSun.xz))*.5+.5; s*=s; return mix(uAirA,uAirB,s*s); }
+vec3 air(vec3 c, vec3 P){ if(uAir.x<=0.) return c; vec2 d=P.xz-cameraPosition.xz; return mix(c,rim(d),uAir.x*(1.-exp(-max(length(d)-uAir.y,0.)*uAir.z))); }
 uniform vec3 uTintLo, uTintHi; uniform float uContrast, uSat;
 vec3 grade(vec3 c){
   c=1.-exp(-c*uExp); c=mix(c*12.92, 1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055, step(.0031308,c));
@@ -147,28 +151,43 @@ export function materials(U, { find, soft }) {
         vec3 E=uSunCol*ndl*sun+mix(uBounce*(1.-h*.35),uSky,upv)*ao*1.05;
         // cloth catches a little light at its edges
         vec3 V=normalize(cameraPosition-P); float rim=pow(1.-max(dot(N,V),0.),3.); E+=uSky*rim*.35*ao+uSunCol*rim*.16*sun;
-        gl_FragColor=vec4(grade(vC*E),1.); }` });
+        gl_FragColor=vec4(grade(air(vC*E,P)),1.); }` });
   const depthFrag = `void main(){ gl_FragColor=vec4(1.); }`;
   const depth = mk({ vertexShader: POSE + `void main(){ vec3 P,N; pose(P,N); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`, fragmentShader: depthFrag, side: THREE.DoubleSide, colorWrite: false });
   const solidDepth = mk({ vertexShader: `void main(){ gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }`, fragmentShader: depthFrag, side: THREE.DoubleSide, colorWrite: false });
   const density = mk({ vertexShader: `uniform vec4 uDenR; uniform float uDenPx; void main(){ vec2 q=(position.xz-uDenR.xy)/uDenR.zw*2.; gl_Position=vec4(q,0.,1.); gl_PointSize=uDenPx; }`,
     fragmentShader: `void main(){ vec2 d=gl_PointCoord*2.-1.; float r=dot(d,d); gl_FragColor=vec4((exp(-r*30.)*1.5+exp(-r*4.)*.42)*step(r,1.),0.,0.,1.); }`, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-  const ground = mk({ vertexShader: /* glsl */`
+  // LOW: the same ground seen along the surface, with more samples in the direction it is squeezed and the coarse picture far out
+  const [ground, floor] = [{}, { LOW: 1 }].map((low) => new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, ...low }, vertexShader: /* glsl */`
       attribute vec3 iT; uniform float uSpan; varying vec2 vP; varying vec3 vT; void main(){ vT=vec3(position.xz,iT.z); vP=iT.xy+position.xz*uSpan; gl_Position=projectionMatrix*viewMatrix*vec4(vP.x,0.,vP.y,1.); }`,
     fragmentShader: "precision highp sampler2DArray;" + LIGHT + /* glsl */`
-      varying vec2 vP; varying vec3 vT; uniform sampler2DArray tTile; uniform sampler2D tFar; uniform vec4 uFarR; uniform vec3 uTex, uFall; uniform float uSpan;
+      varying vec2 vP; varying vec3 vT; uniform sampler2DArray tTile; uniform sampler2D tFar; uniform vec4 uFarR; uniform vec3 uTex, uFall, uStone; uniform float uSpan;
       void main(){ vec3 P=vec3(vP.x,0.,vP.y); vec4 t; float dy=dFdy(vP.y)*.25;
+#ifdef LOW
+        vec2 gx=dFdx(vP), gy=dFdy(vP), g=length(gx)>length(gy)?gx:gy, fr=(vP-uFarR.xy)/uFarR.zw; float fp=length(g); vec2 fe=min(fr,1.-fr); vec4 wide=mix(vec4(sqrt(uStone*.97),.5),texture(tFar,fr),smoothstep(0.,.06,min(fe.x,fe.y)));
+        if(vT.z<-.5) t=wide; else { vec2 uv=vT.xy*uTex.x+uTex.y; t=vec4(0.); for(int i=0;i<5;i++) t+=textureLod(tTile,vec3(clamp(uv+g/uSpan*uTex.x*(float(i)-2.)*.2,uTex.y*.3,1.-uTex.y*.3),vT.z),0.); t=mix(t*.2,wide,smoothstep(.12,.5,fp)); }
+#else
         if(vT.z<-.5) t=texture(tFar,(vP-uFarR.xy)/uFarR.zw); else { vec2 uv=vT.xy*uTex.x+uTex.y, o=vec2(0.,dy/uSpan*uTex.x); t=(textureLod(tTile,vec3(uv+o,vT.z),0.)+textureLod(tTile,vec3(uv-o,vT.z),0.))*.5; }
+#endif
         vec3 a=t.rgb*t.rgb; a*=1.-uFall.x*smoothstep(uFall.y,uFall.z,-vP.y);
         float den=crowdAt(P), ao=1./(1.+den*.5), sun=roof(P); if(sun>0.) sun*=trees(P); if(sun>0.) sun*=sunAt(P,.035,1./tan(asin(clamp(uSun.y,.05,.99))));
-        vec3 E=uSunCol*uSun.y*t.a*2.*sun+uSky*ao+uBounce*.18*ao; gl_FragColor=vec4(grade(a*E),1.); }` });
+        vec3 E=uSunCol*uSun.y*t.a*2.*sun+uSky*ao+uBounce*.18*ao; gl_FragColor=vec4(grade(air(a*E,P)),1.); }` }));
+  // evening sky with the roofs of the town in the haze
+  const sky = mk({ vertexShader: `uniform mat4 uBackM; varying vec3 vD; void main(){ vec4 a=uBackM*vec4(position.xy,-1.,1.), b=uBackM*vec4(position.xy,1.,1.); vD=b.xyz/b.w-a.xyz/a.w; gl_Position=vec4(position.xy,1.,1.); }`, depthWrite: false,
+    fragmentShader: LIGHT + /* glsl */`
+      varying vec3 vD; float h1(float n){ return fract(sin(n*91.7)*43758.5); }
+      void main(){ vec3 d=normalize(vD); float e=d.y/max(length(d.xz),1e-4), a=atan(d.z,d.x), s=max(dot(d,uSun),0.); vec3 low=rim(d.xz), c=mix(low,uSky*vec3(.66,.80,.98),smoothstep(-.02,.62,e));
+        c+=uSunCol*(pow(s,10.)*.10+pow(s,90.)*.35); float px=fwidth(e)+1e-5;
+        for(int k=0;k<3;k++){ float K=float(k), n=mix(46.,24.,K*.5), q=a*n/6.2832*6.2832+K*3.7, i=floor(q), f=q-i, w=h1(i+K*17.), tall=(.012+.046*w*w+.018*h1(i*1.7+K))*(1.+K*.35); if(h1(i+5.+K)>.62) tall+=.012*step(abs(f-.3-.4*w),.07);
+          float in_=smoothstep(tall+px,tall-px,e); c=mix(c,mix(low,vec3(.13,.16,.24),(.16+.13*K)*smoothstep(-.03,.02,e)),in_); }
+        gl_FragColor=vec4(grade(c*uAir.x),1.); }` });
   const instVert = (extra = "", set = "") => `attribute vec3 iCol; ${extra} varying vec3 vP,vN,vC,vL; void main(){ vec4 w=instanceMatrix*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(instanceMatrix)*(normal/vec3(dot(instanceMatrix[0],instanceMatrix[0]),dot(instanceMatrix[1],instanceMatrix[1]),dot(instanceMatrix[2],instanceMatrix[2])))); vC=iCol; vL=position; ${set} gl_Position=projectionMatrix*viewMatrix*w; }`;
   const SUNK = `float k=dot(N,uSun), sun=0.; if(k>0.) sun=sunAt(vP+N*.04,.05,N.y>.5?1./tan(asin(clamp(uSun.y,.05,.99))):0.)*roof(vP)*trees(vP);`;
   const solid = mk({ vertexShader: instVert(), fragmentShader: LIGHT + NOISE + /* glsl */`
       varying vec3 vP,vN,vC,vL; void main(){ if(vP.y<-.02) discard; vec3 N=normalize(vN);
         float t=con(vL.zx*vec2(.9,.12)+vL.y*.3)*.6+con(vL.xz/7.+.1)*.4; vec3 a=vC*(1.+(t-.5)*.5);
         float den=crowdAt(vP), ao=N.y>.5?1./(1.+den*.3):mix(.42,1.,smoothstep(0.,1.6,vP.y)); ${SUNK}
-        vec3 E=uSunCol*max(k,0.)*sun+mix(uBounce*1.1,uSky,.5+.5*N.y)*ao; gl_FragColor=vec4(grade(a*E),1.); }` });
+        vec3 E=uSunCol*max(k,0.)*sun+mix(uBounce*1.1,uSky,.5+.5*N.y)*ao; gl_FragColor=vec4(grade(air(a*E,vP)),1.); }` });
   // ---- cut stone: the plinths. aUV is metres along the face, metres down from its top edge, and which face
   const stoneFrag = LIGHT + NOISE + /* glsl */`
       varying vec3 vP,vN,vC,vL,vU; void main(){ if(vP.y<-.02) discard; vec3 N=normalize(vN); vec2 u=vU.xy; bool top=N.y>.5; float px=max(length(fwidth(u)),.004);
@@ -180,7 +199,7 @@ export function materials(U, { find, soft }) {
         if(!top){ a*=1.+.16*smoothstep(.06,.0,edge); a*=1.-.35*step(.62,t2+.10*g)*smoothstep(.10,.02,edge+(g-.5)*.05); a*=1.-.20*smoothstep(.52,.75,con(vec2(u.x*.9+vU.z,u.y*.07)))*smoothstep(2.6,.1,edge); }
         if(!top||vP.y<.05){ float d=smoothstep(.75,.05,vP.y+(t2-.5)*.6+(t-.5)*.4); a*=1.-.34*d; }
         float den=crowdAt(vP), ao=top?1./(1.+den*.42):mix(.40,1.,smoothstep(0.,1.7,vP.y)); N=normalize(N+(vec3(r,r2,h1(cell+8.))-.5)*.05); ${SUNK}
-        vec3 E=uSunCol*max(k,0.)*sun+mix(uBounce*1.25,uSky,.5+.5*N.y)*ao; gl_FragColor=vec4(grade(a*E),1.); }`;
+        vec3 E=uSunCol*max(k,0.)*sun+mix(uBounce*1.25,uSky,.5+.5*N.y)*ao; gl_FragColor=vec4(grade(air(a*E,vP)),1.); }`;
   const stone = mk({ vertexShader: instVert("attribute vec3 aUV; varying vec3 vU;", "vU=aUV;"), fragmentShader: stoneFrag });
-  return { body, depth, solidDepth, density, ground, solid, stone };
+  return { body, depth, solidDepth, density, ground, floor, sky, solid, stone };
 }

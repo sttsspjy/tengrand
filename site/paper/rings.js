@@ -21,9 +21,10 @@ export function buildRings(st) {
     rings.push({ L, R: Rr, mat, z: ri ? (ro + ri) / 2 : 0.12, w: ri ? ro - ri - 0.05 : 0.2 }); }
   const legs = new Many(finish(new THREE.BoxGeometry(1, 1, 1)), st.mat("spring"), n * 2 * PAN); group.add(legs.m);
   const o = V(), a = V(), b = V(), d = V(), nn = V(), Z = V(0, 0, 1), col = new THREE.Color();
-  return { group, rings, pose({ lift, accent, bases }) {
+  const top = new Float32Array(n);
+  return { group, rings, top, pose({ lift, accent, bases }) {
     const r = V(1, 0, 0), up = V(0, 1, 0); let q0 = 0;
-    rings.forEach((q, i) => { const h0 = rest + i * step, h = h0 + lift[i] * LIFT; o.set(0, h, 0); put(q.R, o, r, Zm, up); put(q.L, o, r, Zm, up);
+    rings.forEach((q, i) => { const h0 = rest + i * step, h = h0 + lift[i] * LIFT; top[i] = h + 0.01; o.set(0, h, 0); put(q.R, o, r, Zm, up); put(q.L, o, r, Zm, up);
       { col.copy(bases[i]).lerp(accent, smooth(lift[i])); q.mat.uniforms.uFront.value.copy(col); q.mat.uniforms.uBack.value.copy(col); q.mat.uniforms.uCore.value.copy(col).lerp(WHITE, 0.3); }
       // each leg is one strip folded into panels; at rest it is packed flat under its ring
       const hh = h / PAN, pl = ((rest + n * step + LIFT) / PAN) * 1.04, kn = Math.min(Math.sqrt(Math.max(pl * pl - hh * hh, 0)), q.w * 0.42), show = smooth(lift[i] * 3);

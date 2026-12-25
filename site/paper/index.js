@@ -6,6 +6,7 @@ import { skills } from "../content.js";
 import { Stage } from "./stage.js";
 import { V, poly, rect, sheet, box, merge, mesh, put, clamp, lerp, smooth } from "./fold.js";
 import { buildRings } from "./rings.js";
+import { buildFigures } from "./figures.js";
 import { fibresAside } from "./aside.js";
 
 const PI = Math.PI, R = PI / 180, W = 2.35, Z0 = -2.15, Z1 = 2.15; // page width, far and near edge
@@ -38,6 +39,7 @@ export default {
     const boards = [0, 1].map(() => { const m = mesh(sheet(poly(rect(0, -Z1 - LIP, W + LIP, -Z0 + LIP)), { t: BT }), st.mat("cover", { crease: 0 })); st.scene.add(m); return m; });
     const spine = mesh(box(0.05, 0.004, Z1 - Z0 - 0.05), st.mat("spine")); st.scene.add(spine); // binding cloth under the fold, so no light comes up through it
     const rings = buildRings(st); st.scene.add(rings.group); rings.group.position.set(0, PL / 2, 0);
+    const figures = await buildFigures(st, rings.rings, breathe); rings.group.add(figures.group); let turn = 0, step = 0, idle = 0;
     let portrait = null;
     const lay = () => { // two stacks of leaves, left and right of the fold
       const p = height > width; if (p === portrait) return; portrait = p; const sq = p ? 0.884 : 1, dz = p ? -0.25 : 0;
@@ -47,7 +49,7 @@ export default {
       st.u.uBook.value.set(-W - LIP, W + LIP, (Z0 - LIP) * sq + dz, (Z1 + LIP) * sq + dz);
     };
     const pg = (j) => (j < 8 && PAGES[j]) || PAGES[(j & 1) + (j < 0 ? 0 : 6)];
-    st.setColours((name) => { if (name === "table") return [blue]; if (name === "cover") return [pink, pink, null, 0.12]; if (name === "spine") return [navy, navy]; if (name === "spring") return [blue, blue]; if (name.startsWith("ring")) return [RINGS[+name[4]]]; const j = +name.slice(4); return [pg(j), pg(j + 1), pg(j), 0.14, pg(j + 1)]; });
+    st.setColours((name) => { if (name === "table") return [blue]; if (name === "cover") return [pink, pink, null, 0.12]; if (name === "spine") return [navy, navy]; if (name === "figure") return [white]; if (name === "spring") return [blue, blue]; if (name.startsWith("ring")) return [RINGS[+name[4]]]; const j = +name.slice(4); return [pg(j), pg(j + 1), pg(j), 0.14, pg(j + 1)]; });
     { const l = LIGHT, u = st.u, mul = (c, k) => new THREE.Color().setRGB(...c).multiplyScalar(k); u.uSunCol.value.copy(mul(l.sun, l.sunK)); u.uSky.value.copy(mul(l.sky, l.skyK)); u.uAround.value.copy(mul(l.around, l.skyK)); u.uFill.value.copy(mul(l.fill, l.fillK)); u.uBelow.value.copy(new THREE.Color(PAGES[3]).lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(l.belowK)); st.grade.uniforms.uShadowTint.value.set(l.tint); }
     const bases = RINGS.map((c) => new THREE.Color(c)), accent = new THREE.Color(blue);
 
@@ -68,10 +70,10 @@ export default {
     items.forEach((l, i) => { const b = l.firstElementChild, go = () => (pick = i); b.addEventListener("click", go); b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && go()); b.addEventListener("focus", () => b.matches(":focus-visible") && go()); });
 
     let dirty = true, slow = 0, k = 1, rough = false, seen = -1; const lamp = !weak; // the lamp stands still on slow machines
-    const fit = () => { const shown = Math.min(devicePixelRatio || 1, portrait ? 2 : 1.5), px = strong ? Math.max(1.5, shown) : phone ? Math.max(1.5, Math.min(shown, 1.75)) : weak ? shown * 0.9 : shown; st.resize(width, height, shown, px, strong ? px : px * 0.7 * k); place(); dirty = true; };
+    const fit = () => { const shown = Math.min(devicePixelRatio || 1, portrait ? 2 : 1.5), px = strong ? Math.max(1.5, shown) : phone ? Math.max(1.5, Math.min(shown, 1.75)) : weak ? shown * 0.9 : shown; st.resize(width, height, shown, px, strong ? px : px * (weak ? 0.62 : 0.7) * k); place(); dirty = true; };
     const resize = (w, h) => { width = w; height = h; lay(); fit(); measure(); };
     await ready; await breathe(); resize(width, height); rings.pose({ lift, accent, bases }); sunDir.set(-0.5, 0.5, 0.7).normalize(); st.setSun(sunDir, focus, 3.4);
-    await st.renderer.compileAsync(st.scene, st.camera); await breathe(); st.render(); st.fresh = true;
+    await st.renderer.compileAsync(st.scene, st.camera); await breathe(); figures.pose(new Float32Array(6).fill(1), rings.top, 0, 0); st.render(); figures.pose(lift, rings.top, 0, 0); st.fresh = true; // every figure once, so none is sent to the chip later
     return {
       resize,
       frame(u, time, dt, pointer) {
@@ -79,10 +81,12 @@ export default {
         for (let i = 0; i < 6; i++) { const want = +(i === on); if (lift[i] === want) continue; lift[i] += (want - lift[i]) * ke; if (Math.abs(want - lift[i]) < 0.0015) lift[i] = want; moving = true; }
         // the hand moves the lamp
         const e = 1 - Math.exp(-dt * 3.2), hx = pointer.active && lamp && !reduced ? pointer.x : 0.5, hy2 = pointer.active && lamp && !reduced ? pointer.y : 0.5; if (Math.abs(hx - hand.x) + Math.abs(hy2 - hand.y) > 0.0015) { hand.x += (hx - hand.x) * e; hand.y += (hy2 - hand.y) * e; sway = true; }
+        // the figures go round as the page moves on, and slowly by themselves where the machine can afford it
+        if (strong && !reduced) { idle += dt; moving = true; } const to = reduced ? 0 : (u - 3.1) * 7 + idle * 0.07; if (Math.abs(to - turn) > 1e-5) moving = true; step += Math.abs(to - turn); turn = to;
         list(on, dt); const rests = u === seen; seen = u; if (!moving && !sway && !dirty && !(rough && rests)) return;
         slow = dt > 0.021 && !first ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 16 && !strong && k > 0.7) { k *= 0.87; slow = 0; fit(); } // gives way on slow machines
         const C = CAMS[portrait ? "tall" : "wide"], sa = (C.sun[0] + (hand.x - 0.5) * 22) * R, se = (C.sun[1] - (hand.y - 0.5) * 9) * R; sunDir.set(Math.sin(sa) * Math.cos(se), Math.sin(se), Math.cos(sa) * Math.cos(se));
-        rings.pose({ lift, accent, bases }); st.setSun(sunDir, focus, 3.4); rough = (moving || sway) && !first; st.render(rough); dirty = false; // sharp again as soon as everything rests
+        rings.pose({ lift, accent, bases }); figures.pose(lift, rings.top, turn, step); st.setSun(sunDir, focus, 3.4); rough = (moving || sway) && !first; st.render(rough); dirty = false; // sharp again as soon as everything rests
       },
       dispose() { st.dispose(); root.classList.remove("w-paper"); },
     };

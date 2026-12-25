@@ -10,6 +10,7 @@ import { materials } from "./gl.js";
 import { Paving } from "./tiles.js";
 import { prepare } from "./offload.js";
 import { plinth, roundShape } from "./things.js";
+import { flight } from "./flight.js";
 
 const CONCRETE = new URL("../media/concrete.jpg", import.meta.url).href, CONCRETE_H = new URL("../media/concrete-height.jpg", import.meta.url).href;
 const theme = { ground: "#cbbba5", ink: "#231c17", accent: "#c4321c" };
@@ -22,6 +23,7 @@ const HOUR = [[0.6, 0.94, 1.05, 1.27, 1.0, 1.0, 1.0, 1.02, 0], [1.5, 0.96, 1.03,
 // buildings outside the frame: which way the edge of the shadow faces, and how far it has come (metres from the middle of that place)
 const ROOF = [{ at: "hero", from: -1, n: [0.42, 0.907], h: [[0, -38], [0.6, -38]] }, { from: 2 }, { at: "mirae", from: 4.0, n: [-0.30, 0.954], h: [[3.92, -140], [4.0, -80], [4.085, -34], [4.27, -32], [4.34, -90]] }, { at: "home", from: 4.31, n: [0.52, 0.854], h: [[4.31, -70], [4.36, -38], [4.5, -36], [4.56, -70]] }, { from: 4.54 }];
 // settled windows on the story line, and when each text comes and goes
+const LAND = 5.3, FINE = 4; // where the flight ends; how much finer its lane is
 const U = { hero: [0, 0.55], about: [2.32, 2.8], mirae: [4.085, 4.27], home: [4.36, 4.5], flow: [4.585, 4.71], meridian: [4.812, 4.935] };
 const WIN = { hero: [-1, -0.9, 0.55, 0.72], about: [2.2, 2.32, 2.8, 2.9], mirae: [4.055, 4.085, 4.27, 4.29], home: [4.34, 4.365, 4.5, 4.52], flow: [4.565, 4.59, 4.71, 4.728], meridian: [4.79, 4.815, 4.935, 4.955] };
 
@@ -57,6 +59,7 @@ export default {
       uSun: u_(v3()), uSunCol: u_(v3()), uSky: u_(v3()), uBounce: u_(v3(LOOK.bounce)), uShM: u_(new THREE.Matrix4()), uShI: u_(v4()), uShadow: u_(shadowRT.depthTexture), uDen: u_(denRT.texture), uDenR: u_(v4()), uDenPx: u_(20),
       uRoof: u_(v4()), uRoofC: u_(new THREE.Vector2()), uExp: u_(1), uTintLo: u_(v3(LOOK.lo)), uTintHi: u_(v3(LOOK.hi)), uContrast: u_(LOOK.con), uSat: u_(LOOK.sat), uWind: u_(0), uTr: u_([v4(), v4()]), uTm: u_([v4(), v4()]), tTree: u_(tTree), uFall: u_(v3()),
       uRing: u_(v4()), uTer: u_(v4()), uCut: u_(v3()), uHome: u_(new THREE.Vector2()), uLane: u_(v4()), uStrip: u_(v4()), uDrain: u_(0), uWay: u_(Array.from({ length: 4 }, () => new THREE.Vector4(9e3, 9e3, 9e3 + 1, 9e3))), uWayW: u_(new Float32Array(4).fill(1)),
+      uAir: u_(v3()), uAirA: u_(v3([0.30, 0.31, 0.38])), uAirB: u_(v3([1.25, 0.74, 0.40])), uBackM: u_(new THREE.Matrix4()),
       uWear: u_(null), tCon: u_(tCon), tConH: u_(tConH), tNoise: u_(tNoise), uStone: u_(v3(LOOK.stone)), uStoneB: u_(v3(LOOK.stoneB)),
     };
     const ratio = () => Math.min(window.devicePixelRatio || 1, phone ? 2 : 1.5) * (weak && !phone ? 0.9 : 1), density = () => (1.12 * H * ratio()) / 48 * (tall() ? 0.52 : 1);
@@ -68,6 +71,8 @@ export default {
       sunFrom((k.u0 + k.u1) / 2, u.uFrom.value); const d = dist(k.cam.V); u.uEye.value.set(k.cam.x, k.cam.z, half2 * aspect, half2); u.uFrame.value.set(d, Math.sin(k.cam.tilt), Math.cos(k.cam.tilt));
       const q = far ? [] : zones.filter((s) => !s.coat && s.w.id === k.name); for (let i = 0; i < 2; i++) q[i] ? u.uQuiet.value[i].set(q[i].cx, q[i].cy, q[i].a, q[i].b) : u.uQuiet.value[i].set(-9, -9, 1, 1);
     } });
+    // finer stones for the lane the camera flies along
+    const UL = { ...UN }, lane = new Paving(renderer, UL, { density: density() * FINE, layers: 96, tune: (x, z, u) => paving.tune(x, z, u) });
     const M = materials(UN, { find: weak ? 5 : 9, soft: weak ? 8 : 14 });
     const main = new THREE.Scene(), deep = new THREE.Scene(), den = new THREE.Scene(); for (const s of [main, deep, den]) s.matrixWorldAutoUpdate = false;
     const add = (scene, geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; scene.add(m); return m; };
@@ -79,7 +84,10 @@ export default {
       const hi = inst(g.hi), lo = inst(g.lo); add(main, hi, M.body, 1); add(deep, lo, M.depth, 0); return { data, ib, hi, lo, n: 0 };
     });
     const dotPos = new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage), dotGeo = new THREE.BufferGeometry().setAttribute("position", dotPos), dots = new THREE.Points(dotGeo, M.density); dots.frustumCulled = false; den.add(dots);
-    const ground = add(main, paving.geo, M.ground, 5);
+    const like = (m) => new THREE.ShaderMaterial({ uniforms: m.uniforms, defines: m.defines, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader });
+    const ground = add(main, paving.geo, M.ground, 5), close = add(main, lane.geo, like(M.floor), 4), sky = add(main, new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), M.sky, 9);
+    const wideGeo = new THREE.BufferGeometry(); wideGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]), 3)); wideGeo.setAttribute("iT", new THREE.BufferAttribute(new Float32Array(Array(4).fill([-900, -1200, -1]).flat()), 3)); wideGeo.setIndex([0, 2, 1, 0, 3, 2]);
+    const wide = add(main, wideGeo, like(M.floor), 6); close.material.uniforms = UL; wide.material.uniforms = { ...UN, uSpan: u_(2600) }; wide.matrix.makeTranslation(0, -0.03, 0); close.matrix.makeTranslation(0, 0.004, 0); for (const m of [close, wide, sky]) { m.matrixWorld.copy(m.matrix); m.visible = false; }
 
     // ---- stone and things people carry
     const all = [], solids = (geo, n, colour, cut = false) => {
@@ -88,7 +96,7 @@ export default {
       const m = mesh(cut ? M.stone : M.solid, main, 2); m.shadow = mesh(M.solidDepth, deep, 0); m.shadow.instanceMatrix = m.instanceMatrix; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.n = 0; all.push(m); return m;
     };
     const wood = [0.40, 0.27, 0.15], pale = [0.62, 0.47, 0.29], cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s).translate(0, h / 2, 0), box = (w, h, d) => roundShape(w, h, d, 0.02);
-    const bars = solids(plinth(3.75, 13), 24, [0.55, 0.505, 0.44], true), gaps = solids(new THREE.PlaneGeometry(3.93, 3.93).rotateX(-Math.PI / 2).translate(0, 0.005, 0), 24, [0.13, 0.115, 0.10]); // the dark joint each block stands in
+    const bars = solids(plinth(3.75, 17), 24, [0.55, 0.505, 0.44], true), gaps = solids(new THREE.PlaneGeometry(3.93, 3.93).rotateX(-Math.PI / 2).translate(0, 0.005, 0), 24, [0.13, 0.115, 0.10]); // the dark joint each block stands in
     const crates = solids(box(0.7, 0.5, 0.6), 60, wood), planks = solids(box(0.36, 0.1, 6.4), 40, pale), slabs = solids(box(1.12, 0.11, 1.12), 60, [0.27, 0.28, 0.30]);
     const cloth = solids(new THREE.PlaneGeometry(1, 1, 56, 12).rotateX(-Math.PI / 2), 1, [0.115, 0.205, 0.34]), roll = solids(new THREE.CylinderGeometry(1, 1, 1, 24).rotateX(Math.PI / 2), 1, [0.11, 0.19, 0.32]), mast = solids(cyl(0.17, 0.27, 1, 18), 1, [0.58, 0.44, 0.28]), ropes = solids(cyl(0.045, 0.045, 1, 6), 6, [0.55, 0.47, 0.34]);
     const mtx = new THREE.Matrix4(), quat = new THREE.Quaternion(), va = v3(), vb = v3(), vs = v3([1, 1, 1]), eul = new THREE.Euler(), Y1 = v3([0, 1, 0]), tmp = v3();
@@ -104,7 +112,7 @@ export default {
       UN.uWear.value?.dispose(); const t = new THREE.DataTexture(wear.data, 8, N); t.needsUpdate = true; UN.uWear.value = t;
       UN.uRing.value.set(...plan.ring, 1); UN.uTer.value.set(...plan.terrace); UN.uCut.value.set(...plan.cuts); UN.uHome.value.set(...plan.home); UN.uLane.value.set(...plan.lanes); UN.uStrip.value.set(...plan.strip); UN.uDrain.value = plan.drain;
       for (let i = 0; i < 4; i++) { const w = plan.ways[i]; UN.uWay.value[i].set(...(w ? w.slice(0, 4) : [9e3, 9e3, 9001, 9e3])); UN.uWayW.value[i] = w ? w[4] : 1; }
-      built = p.aspect; stops = null; measure(); paving.reset(density()); paving.bakeFar();
+      built = p.aspect; stops = null; measure(); paving.reset(density()); paving.bakeFar(); route();
     }
     let arrive = null, built = 0, stops = null, asking = null, lastU = 0, slow = 0;
 
@@ -118,6 +126,14 @@ export default {
     }
 
     const pt = { x: 0, z: 0, r: 5, on: 0, has: false, trail: [] }, foot = [], vp = new THREE.Matrix4();
+    // ---- the flight at the end: which stones it needs, and how far along it is
+    let fly = null; const last = () => keys[keys.length - 1];
+    function route() {
+      const k = last(); fly = flight(k, aspect, k.cam.V * (1.012 - 0.024)); lane.reset(density() * FINE); const F = fly, s = paving.span, r = Math.min(85, 9 * s);
+      F.tiles = paving.pick(F.cx, F.cz, r, 280, (x, z) => { const d = Math.hypot(x - F.cx, z - F.cz); return d < r ? d : null; });
+      F.lane = lane.pick(F.cx, F.cz, 26, 96, (x, z) => { const l = (x - F.cx) * F.dx + (z - F.cz) * F.dz, w = Math.abs((x - F.cx) * F.ax + (z - F.cz) * F.az); return w < 1.4 + lane.span * 0.7 && l > -F.half - 7 && l < F.half + 7 ? w * 0.2 + Math.abs(l) * 0.1 : null; });
+    }
+    const along = (u) => (reduced ? 0 : clamp((u - U.meridian[1]) / (LAND - U.meridian[1])));
     const mixCam = (a, b, p) => { const t = smooth(p) * 0.4 + p * p * p * (p * (p * 6 - 15) + 10) * 0.6, far = clamp((Math.hypot(a.x - b.x, a.z - b.z) - 40) / 60); return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), V: Math.exp(lerp(Math.log(a.V), Math.log(b.V), t)) * (1 + far * 0.2 * Math.sin(Math.PI * t) ** 2), tilt: lerp(a.tilt, b.tilt, t) }; };
     const drift = (k, u) => ({ ...k.cam, V: k.cam.V * (1.012 - 0.024 * clamp((u - k.u0) / (k.u1 - k.u0))) });
     const cameraAt = (u) => { const { a, b, p } = crowd.segment(u); return a === b ? drift(keys[a], u) : mixCam(drift(keys[a], u), drift(keys[b], u), p); };
@@ -125,18 +141,22 @@ export default {
     function onward(u) {
       let from = keys.findIndex((k) => u <= k.u1 + 1e-6); if (from < 0) from = keys.length - 1; if (stops?.from === from) return stops; stops = []; stops.from = from;
       for (let i = from; i < keys.length; i++) { const k = keys[i]; if (i > 2) for (const p of [0.3, 0.5, 0.7]) stops.push([`${from}>${i}:${p}`, cameraAt(lerp(keys[i - 1].u1, k.u0, p))]); stops.push([`${from}>${i}`, drift(k, k.u0)]); }
+      if (!reduced) stops.push([`${from}>dive`, fly.tiles]);
       return stops;
     }
 
     function frame(u, time, dt, pointer) {
       const T = reduced ? 40 : time;
       arrive = arrive == null ? (reduced || u > 0.02 ? 99 : 0) : Math.abs(u - lastU) > 0.06 ? 99 : arrive + dt * (u > 0.012 ? 7 : 1); crowd.intro = arrive; lastU = u;
-      const cam = cameraAt(u), d = dist(cam.V);
-      camera.position.set(cam.x, d * Math.cos(cam.tilt), cam.z + d * Math.sin(cam.tilt)); camera.lookAt(cam.x, 0, cam.z); camera.near = d * 0.6; camera.far = d * 2.2; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const cam = cameraAt(u), f = along(u), dive = f > 0 ? fly.at(f) : null, d = dive ? dive.d : dist(cam.V); camera.fov = dive ? dive.fov : FOV;
+      if (dive) { camera.position.set(dive.x, dive.h, dive.z); camera.lookAt(dive.tx, dive.y, dive.tz); camera.near = clamp(d * 0.02, 0.25, 4); camera.far = 2600; } else {
+      camera.position.set(cam.x, d * Math.cos(cam.tilt), cam.z + d * Math.sin(cam.tilt)); camera.lookAt(cam.x, 0, cam.z); camera.near = d * 0.6; camera.far = d * 2.2; }
+      camera.updateProjectionMatrix(); camera.updateMatrixWorld(); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      ground.material = dive ? M.floor : M.ground; close.visible = wide.visible = sky.visible = !!dive; UN.uAir.value.set(dive ? dive.air : 0, d + 14, 1 / 150); if (dive) UN.uBackM.value.copy(vp).invert();
       // pointer on the ground, and the lane somebody leaves behind in a crowd, closing over about two seconds
-      const wantOn = pointer.active && !reduced ? 1 : 0, [gx, gz] = groundAt(cam, aspect, pointer.x, pointer.y); if (!pt.has && wantOn) { pt.x = gx; pt.z = gz; pt.has = true; } const e = 1 - Math.exp(-dt * 6); pt.x += (gx - pt.x) * e; pt.z += (gz - pt.z) * e; pt.on += (wantOn * (pointer.down ? 1.2 : 1) - pt.on) * (1 - Math.exp(-dt * 3)); pt.r = cam.V * 0.088;
+      const wantOn = pointer.active && !reduced && !dive ? 1 : 0, [gx, gz] = groundAt(cam, aspect, pointer.x, pointer.y); if (!pt.has && wantOn) { pt.x = gx; pt.z = gz; pt.has = true; } const e = 1 - Math.exp(-dt * 6); pt.x += (gx - pt.x) * e; pt.z += (gz - pt.z) * e; pt.on += (wantOn * (pointer.down ? 1.2 : 1) - pt.on) * (1 - Math.exp(-dt * 3)); pt.r = cam.V * 0.088;
       { const last = foot.at(-1); if (wantOn && (!last || Math.hypot(last.x - pt.x, last.z - pt.z) > pt.r * 0.3)) foot.push({ x: pt.x, z: pt.z, t: time }); while (foot.length && (time - foot[0].t > 1.9 || time < foot[0].t || foot.length > 16)) foot.shift(); pt.trail.length = 0; pt.trail.push({ x: pt.x, z: pt.z, w: 1, r: 1 }); for (const m of foot) { const a = 1 - (time - m.t) / 1.9; pt.trail.push({ x: m.x, z: m.z, w: Math.min(1, a * 1.5), r: 0.55 + 0.4 * a }); } }
-      crowd.update(u, T, dt, pt, cam, cam.V * Math.max(1, aspect) * 0.62 + 14);
+      crowd.update(u, T, dt, pt, cam, cam.V * Math.max(1, aspect) * 0.62 + 14, dive && fly, reduced);
       // the light of the hour
       const sun = sunFrom(u, UN.uSun.value), sinE = sun.y, el = (Math.asin(sinE) * 180) / Math.PI, hr = row(u, HOUR), low = clamp((33 - el) / 24) * 0.5, gain = (0.9 / Math.max(0.42, sinE * 1.6)) * (1 + low * 0.1);
       UN.uSunCol.value.set(LOOK.sun[0] * (1 + low * 0.05) * hr[1] * gain, LOOK.sun[1] * (1 - low * 0.15) * hr[2] * gain, LOOK.sun[2] * (1 - low * 0.40) * hr[3] * gain); UN.uSky.value.set(LOOK.sky[0] * hr[4], LOOK.sky[1] * hr[5], LOOK.sky[2] * hr[6]); UN.uFall.value.set(hr[8], -cam.z - cam.V * 0.15, -cam.z + cam.V * 1.1); UN.uExp.value = LOOK.exp * hr[7];
@@ -152,6 +172,7 @@ export default {
           if (ax > -0.1 && ax < 1.1 && ay > -0.1 && ay < 1.1) for (const q of live) { const dx = (ax - q.cx) / q.a, dy = (ay - q.cy) / q.b, x2 = dx * dx, y2 = dy * dy, r4 = x2 * x2 + y2 * y2; if (r4 < 2.4414 && r4 > 1e-12) { const r = Math.sqrt(Math.sqrt(r4)), f = lerp(1, (1 + r * r * 0.16) / r, smooth(q.k)), p = groundAt(cam, aspect, q.cx + dx * f * q.a, q.cy + dy * f * q.b); x = p[0]; z = p[1]; } }
         }
         const w0 = m[3] * x + m[7] * y + m[11] * z + m[15], x0 = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w0, y0 = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w0, xs = x + sx, zs = z + sz, w1 = m[3] * xs + m[11] * zs + m[15], x1 = (m[0] * xs + m[8] * zs + m[12]) / w1, y1 = (m[1] * xs + m[9] * zs + m[13]) / w1;
+        if (dive && w0 < 0.2 && w1 < 0.2) continue;
         if ((x0 > g && x1 > g) || (x0 < -g && x1 < -g) || (y0 > g && y1 > g) || (y0 < -g && y1 < -g)) continue;
         dotPos.array[nd * 3] = x; dotPos.array[nd * 3 + 1] = y; dotPos.array[nd * 3 + 2] = z; nd++;
         const s = i === 0 ? sets[5] : sets[kind[i]], o = s.n++ * F, a = s.data; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = crowd.W[i]; a[o + 4] = crowd.P[i]; a[o + 5] = crowd.K[i]; a[o + 6] = crowd.A[i]; a[o + 7] = Math.floor((clamp(crowd.H[i], -1.45, 1.45) + 1.5) * 20 + 0.5) + clamp(crowd.S[i]) * 0.9; a[o + 8] = scale[i] * SIZE; a[o + 9] = crowd.L[i]; a[o + 10] = crowd.E[i]; a[o + 11] = i;
@@ -163,15 +184,16 @@ export default {
       jobs(work, T);
 
       // sun camera wraps the visible ground
-      const hi = showBars ? 12 : work ? 13 : 2.8, c = [groundAt(cam, aspect, -0.02, -0.02), groundAt(cam, aspect, 1.02, -0.02), groundAt(cam, aspect, -0.02, 1.02), groundAt(cam, aspect, 1.02, 1.02)];
+      const hi = showBars ? (dive ? 17 : 12) : work ? 13 : 2.8, c = dive && f > 0.12 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([p, q]) => [fly.cx + p * 38, fly.cz + q * 38]) : [groundAt(cam, aspect, -0.02, -0.02), groundAt(cam, aspect, 1.02, -0.02), groundAt(cam, aspect, -0.02, 1.02), groundAt(cam, aspect, 1.02, 1.02)];
       sunCam.position.set(cam.x + sun.x * 300, sun.y * 300, cam.z + sun.z * 300); sunCam.up.set(0, 1, 0); sunCam.updateMatrix(); sunCam.lookAt(cam.x, 0, cam.z); sunCam.updateMatrix(); sunCam.updateMatrixWorld(true);
       let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9, az = 1e9, bz = -1e9;
-      for (const [px, pz] of c) for (const y of showBars ? [0, 11] : work ? [0, 6] : [0]) { tmp.set(px, y, pz).applyMatrix4(sunCam.matrixWorldInverse); ax = Math.min(ax, tmp.x); bx = Math.max(bx, tmp.x); ay = Math.min(ay, tmp.y); by = Math.max(by, tmp.y); az = Math.min(az, -tmp.z); bz = Math.max(bz, -tmp.z); }
+      for (const [px, pz] of c) for (const y of showBars ? [0, dive ? 16 : 11] : work ? [0, 6] : [0]) { tmp.set(px, y, pz).applyMatrix4(sunCam.matrixWorldInverse); ax = Math.min(ax, tmp.x); bx = Math.max(bx, tmp.x); ay = Math.min(ay, tmp.y); by = Math.max(by, tmp.y); az = Math.min(az, -tmp.z); bz = Math.max(bz, -tmp.z); }
       Object.assign(sunCam, { left: ax - 0.4, right: bx + 0.4, bottom: ay - 0.4, top: by + 0.4, near: az - hi / sinE - 3, far: bz + 3 }); sunCam.updateProjectionMatrix();
       UN.uShM.value.multiplyMatrices(half, sunCam.projectionMatrix).multiply(sunCam.matrixWorldInverse); UN.uShI.value.set(1 / (bx - ax + 0.8), 1 / (by - ay + 0.8), sunCam.far - sunCam.near, 0.03);
       let gx0 = 1e9, gx1 = -1e9, gz0 = 1e9, gz1 = -1e9; for (const [px, pz] of c) { gx0 = Math.min(gx0, px); gx1 = Math.max(gx1, px); gz0 = Math.min(gz0, pz); gz1 = Math.max(gz1, pz); } const side = Math.max(gx1 - gx0, gz1 - gz0) + 4; UN.uDenR.value.set((gx0 + gx1) / 2, (gz0 + gz1) / 2, side, side); UN.uDenPx.value = (2.7 / side) * DN;
 
-      const left = paving.show(cam, aspect, PER); if (left > 0) paving.later(onward(u), aspect, left);
+      const left = paving.show(cam, aspect, PER, dive ? fly.tiles : undefined); if (left > 0 && paving.later(onward(u), aspect, left) && u > 4 && !reduced) lane.fill(fly.lane, 2);
+      if (dive) lane.show(cam, aspect, 4, fly.lane);
       renderer.info.reset(); renderer.setClearColor(0, 0);
       renderer.setRenderTarget(denRT); renderer.clear(); renderer.render(den, sunCam);
       renderer.setRenderTarget(shadowRT); renderer.clear(); renderer.render(deep, sunCam);
@@ -203,20 +225,21 @@ export default {
     }
     function type(u) {
       if (drill < 9 && !root.classList.contains("off")) { rehearse(u); if (drill < 9) return; }
-      for (const w of words) { const [a, b, c, d] = WIN[w.id], v = reduced ? +(u >= (a + b) / 2 && u < (c + d) / 2) : Math.min(clamp((u - a) / (b - a)), 1 - clamp((u - c) / (d - c))), out = u > (b + c) / 2, key = v * (out ? -1 : 1); if (key === w.v) continue; w.v = key; const st = w.el.style; st.visibility = v > 0.001 ? "inherit" : "hidden"; const e0 = (out ? 1 - v : v) * 130, mk = !(v > 0 && v < 1) ? "none" : out ? `linear-gradient(97deg, transparent ${e0 - 30}%, #000 ${e0}%)` : `linear-gradient(97deg, #000 ${e0 - 30}%, transparent ${e0}%)`; st.maskImage = mk; st.webkitMaskImage = mk; }
+      for (const w of words) { const [a, b, c, d] = reduced && w.id === "meridian" ? [4.79, 4.815, 5.3, 5.4] : WIN[w.id], v = reduced ? +(u >= (a + b) / 2 && u < (c + d) / 2) : Math.min(clamp((u - a) / (b - a)), 1 - clamp((u - c) / (d - c))), out = u > (b + c) / 2, key = v * (out ? -1 : 1); if (key === w.v) continue; w.v = key; const st = w.el.style; st.visibility = v > 0.001 ? "inherit" : "hidden"; const e0 = (out ? 1 - v : v) * 130, mk = !(v > 0 && v < 1) ? "none" : out ? `linear-gradient(97deg, transparent ${e0 - 30}%, #000 ${e0}%)` : `linear-gradient(97deg, #000 ${e0 - 30}%, transparent ${e0}%)`; st.maskImage = mk; st.webkitMaskImage = mk; }
     }
     function sizeTo(r) { dpr = r; renderer.setPixelRatio(r); renderer.setSize(W, H, false); }
     function resize(w, h) {
       W = w; H = h; aspect = W / H; camera.aspect = aspect; sizeTo(ratio()); slow = 0; root.classList.toggle("cr-tall", tall()); if (!keys) return; measure(); stops = null; paving.reset(density());
-      if (Math.abs(built - aspect) > 0.02) { const want = (asking = ask().then((p) => { if (want === asking && !gone) take(p); })); } else paving.bakeFar();
+      if (Math.abs(built - aspect) > 0.02) { const want = (asking = ask().then((p) => { if (want === asking && !gone) take(p); })); } else { paving.bakeFar(); route(); }
     }
     let gone = false; resize(W, H); take(plan0); type(0);
     await breathe(); camera.updateMatrixWorld(); await Promise.all([renderer.compileAsync(main, camera), renderer.compileAsync(deep, sunCam), renderer.compileAsync(den, sunCam), renderer.compileAsync(paving.scene, paving.cam)]);
     return {
       frame, resize,
+      rewind() { arrive = null; lastU = 0; },
       ahead(u) { if (keys) { paving.later(onward(u), aspect, PER, true); renderer.setRenderTarget(null); } },
       settled: async () => { await asking; },
-      dispose() { gone = true; for (const s of sets) { s.hi.dispose(); s.lo.dispose(); } for (const m of all) { m.geometry.dispose(); m.dispose(); m.shadow.dispose(); } dotGeo.dispose(); paving.dispose(); for (const m of Object.values(M)) m.dispose(); for (const t of [shadowRT, denRT, tCon, tConH, tNoise, tTree, UN.uWear.value]) t.dispose(); shadowRT.depthTexture?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.innerHTML = ""; root.classList.remove("cr", "cr-tall"); },
+      dispose() { gone = true; for (const s of sets) { s.hi.dispose(); s.lo.dispose(); } for (const m of all) { m.geometry.dispose(); m.dispose(); m.shadow.dispose(); } dotGeo.dispose(); paving.dispose(); lane.dispose(); sky.geometry.dispose(); wideGeo.dispose(); close.material.dispose(); wide.material.dispose(); for (const m of Object.values(M)) m.dispose(); for (const t of [shadowRT, denRT, tCon, tConH, tNoise, tTree, UN.uWear.value]) t.dispose(); shadowRT.depthTexture?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.innerHTML = ""; root.classList.remove("cr", "cr-tall"); },
     };
   },
 };

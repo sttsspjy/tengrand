@@ -9,7 +9,7 @@ const blank = () => ({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, dist: 0, arms: 0, sit:
 
 export class Crowd {
   constructor(N, { keys, slot }) {
-    this.N = N; this.keys = keys; this.slot = slot; const r = rng(77);
+    this.N = N; this.keys = keys; this.slot = slot; this.slot0 = slot.map((s) => s.slice()); this.march = 0; this.rate = 1; this.was = { a: -1, p: 0 }; const r = rng(77);
     this.r1 = Float32Array.from({ length: N }, r); this.r2 = Float32Array.from({ length: N }, r); this.r3 = Float32Array.from({ length: N }, r);
     this.ox = new Float32Array(N); this.oz = new Float32Array(N); this.od = new Float32Array(N);
     for (const k of ["X", "Y", "Z", "W", "P", "K", "A", "S", "L", "E", "H"]) this[k] = new Float32Array(N); // place, yaw, phase, walk, arms, sit, look, lean, head turn
@@ -65,11 +65,11 @@ export class Crowd {
     switch (k.fn) {
       case "lead": this.lead(k, t, o); break;
       case "record": {
-        const H = this.head = lerp(k.x0 + (k.x1 - k.x0) * 0.34, k.x1 + 6, smooth((u - k.u0 + 0.03) / (k.u1 - k.u0 + 0.05)));
-        if (k.grp[j] === 9) { o.x = Math.min(H, k.x1 - 3); o.walk = 0; o.dist = H; o.yaw = 0.9; break; }
-        if (k.tag[j] === 0) break;
-        const q = clamp((H - a + 2) / (5 + c * 4)), s = smoother(q), lx = a + 4 + c * 10 + 0.3 * Math.sin(t * 0.2 + c * 50), lz = k.zc + (d - 0.5) * 22 + 2.5 * Math.sin(a * 0.35 + c * 6), dx = o.x - lx, dz = o.z - lz;
-        o.walk = q > 0 && q < 1 ? smooth(Math.sin(Math.PI * q) * 2) : 0; o.yaw = turn(q > 0.5 ? o.yaw : c * TAU, Math.atan2(dx, dz), o.walk); o.dist = Math.hypot(dx, dz) * s; o.x = lx + dx * s; o.z = lz + dz * s; break;
+        // everybody walks to the left without end; a loose crowd comes in from the right and falls into columns where the one in the coat stands
+        const H = lerp(k.x0 + (k.x1 - k.x0) * 0.5, k.x0 + (k.x1 - k.x0) * 0.74, clamp((u - k.u0) / (k.u1 - k.u0)));
+        if (k.grp[j] === 9) { o.x = H; o.dist = H; o.yaw = -0.9; break; }
+        const x = k.xa + mod(o.x - k.xa - this.march, k.L), w = 12 + c * 9, q = clamp((H + 12 - x) / w), s = smoother(q), ds = (30 * q * q * (1 - q) * (1 - q)) / w, off = (4 + c * 10) * (1 - s), dz = o.z - (k.zc + (d - 0.5) * 22 + 2.5 * Math.sin(a * 0.35 + c * 6));
+        o.yaw = Math.atan2(-1 - (4 + c * 10) * ds, dz * ds); o.x = x + off; o.z -= dz * (1 - s); o.walk = 0.85 * this.rate; o.dist = this.march + Math.hypot(4 + c * 10, dz) * s; break;
       }
       case "ticks": {
         const r = k.grp[j] - 1; if (r < 0) break;
@@ -91,20 +91,35 @@ export class Crowd {
     return lerp(cloud, F.rz + row * F.dz, smoother((x - F.gx) / F.fan));
   }
   barHeight(k, b, t, u) {
-    const B = k.bars, i = b % B.nx, j = (b / B.nx) | 0, x = i / (B.nx - 1), z = j / (B.nz - 1), h = B.h[b];
-    const last = b === k.top, d = last ? 0.052 : (1 - z) * 0.040 + x * 0.006;
+    const B = k.bars, i = b % B.nx, j = (b / B.nx) | 0, x = i / (B.nx - 1), z = j / (B.nz - 1), last = b === k.top;
+    // the figures are still changing: two other readings first, then the one that stays
+    const m = clamp((u - k.u0) / (k.u1 - k.u0)), f = B.h[b], r = 0.5 + 0.5 * Math.sin(b * 7.3 + 1), d1 = (1.3 + 0.3 * f) * (last ? -0.35 : Math.sin(b * 2.4 + 0.6)), d2 = (1.1 + 0.26 * f) * (last ? -0.15 : Math.sin(b * 4.1 + 2.3)), a1 = smoother((m - 0.08 - r * 0.2) / 0.3), a2 = smoother((m - 0.5 - (1 - r) * 0.18) / 0.3), rest = 1 - a2;
+    const h = (Math.max(1.05, f + lerp(d1, d2, a1) * rest) + rest * (0.14 + f * 0.03) * Math.sin(t * 0.9 + b * 1.7)) * (1 + 0.45 * smooth((u - k.u1) / 0.14));
+    const d = last ? 0.052 : (1 - z) * 0.040 + x * 0.006;
     return (h + (0.06 + h * 0.022) * Math.sin(i * 1.9 + j * 2.7 + t * 0.34) + 0.08 * Math.sin(i * 0.9 - j * 1.6 - t * 0.21)) * smooth(smooth((u - k.u0 + 0.070 - d) / (last ? 0.050 : 0.046)));
+  }
+  // The band has walked on since places were given out, so whoever stands where somebody was meant to stand takes over that part in all later pictures.
+  deal() {
+    const k = this.keys[2], s = this.slot0[2], N = this.N, tribe = this.wear.tribe, part = Int32Array.from({ length: N }, (_, i) => i), x = (j) => k.xa + mod(k.a[j] - k.xa - this.march, k.L);
+    for (const t of new Set(tribe)) {
+      const all = []; for (let i = 1; i < N; i++) if (tribe[i] === t && s[i] < k.n) all.push(i);
+      const then = [...all].sort((p, q) => k.a[s[p]] - k.a[s[q]] || k.z[s[p]] - k.z[s[q]]); all.sort((p, q) => x(s[p]) - x(s[q]) || k.z[s[p]] - k.z[s[q]]).forEach((i, r) => (part[i] = then[r]));
+    }
+    for (let q = 3; q < this.keys.length; q++) { const from = this.slot0[q], to = this.slot[q], who = this.keys[q].who; for (let i = 0; i < N; i++) who[(to[i] = from[part[i]])] = i; }
   }
   segment(u) {
     const K = this.keys; let k = 0; while (k < K.length - 1 && u >= K[k + 1].u0) k++;
     const next = K[k + 1], end = K[k].u1;
     return next && k > 1 && u > end ? { a: k, b: k + 1, p: (u - end) / (next.u0 - end) } : { a: k, b: k, p: 0 };
   }
-  update(u, time, dt, ptr, cam, reach) {
+  update(u, time, dt, ptr, cam, reach, low, reduced) {
     const { keys, N, a: A, b: B } = this, { a, b, p } = this.segment(u), ka = keys[a], kb = keys[b], mer = ka.fn === "bars" ? ka : kb.fn === "bars" ? kb : null, sa = this.slot[a], sb = this.slot[b], still = a === b;
     if (this.lastU != null) { const du = u - this.lastU; if (Math.abs(du) > 1e-5) this.want = du < 0 ? 1 : 0; this.rev += ((this.want ?? 0) - this.rev) * (1 - Math.exp(-dt * 7)); } this.lastU = u;
+    // the recording: it walks on while it is looked at and comes to rest when people leave for the next picture
+    if (a === 2 && !reduced) { this.rate = 1 - smooth((p - 0.02) / 0.16); this.march += this.rate * 2.1 * dt; }
+    if (this.was.a === 2 && !this.was.p && (a !== 2 || p > 0)) this.deal(); this.was.a = a; this.was.p = p;
     // while the camera rests only those in the picture count; everybody else stands outside the frame
-    const n = still ? ka.n : N, who = ka.who; this.count = 0; const k1 = 1 - Math.exp(-dt * 5.5), hush = mer ? 0.16 : 1;
+    const n = still && !low ? ka.n : N, who = ka.who; this.count = 0; const k1 = 1 - Math.exp(-dt * 5.5), hush = mer ? 0.16 : 1;
     for (let q = 0; q < n; q++) {
       const i = still ? who[q] : q, ja = sa[i]; let o = A;
       if (still) this.place(ka, ja, time, A, u);
@@ -119,6 +134,9 @@ export class Crowd {
         const way = Math.atan2(dx + nx * bow * 0.2, dz + nz * bow * 0.2) + Math.PI * this.rev;
         o.yaw = turn(T < 0.5 ? A.yaw : B.yaw, way, go); o.walk = Math.max(go, T < 0.5 ? A.walk : B.walk); o.dist = (L > 26 ? 19 + (L - 26) * 0.25 : L > 14 ? L / 1.35 : L) * s + (T < 0.5 ? A.dist : B.dist);
         o.arms = A.arms * keep + B.arms * come; o.sit = A.sit * keep + B.sit * come; o.look = A.look * keep + B.look * come; o.head = B.head * come; o.lean = go * (L > 14 ? 0.13 : 0.05); o.y = A.y * (1 - smooth(T * (i ? 3 : 12))) + B.y * smooth(i ? (T - 0.7) / 0.3 : (T - 0.965) / 0.03);
+      }
+      if (low && ja >= ka.n) { // people round the chart look at it, and leave a lane for the camera
+        const dx = o.x - low.cx, dz = o.z - low.cz, s = dx * low.ax + dz * low.az, w = Math.abs(s), v = 3.4 + w * 0.62; if (dx * low.dx + dz * low.dz < 45 && w < v) { const e = (s < 0 ? -v : v) - s; o.x += low.ax * e; o.z += low.az * e; } o.yaw = Math.atan2(low.cx - o.x, low.cz - o.z) + (this.r2[i] - 0.5) * 0.7;
       }
       let x = o.x, z = o.z, y = o.y, yaw = o.yaw, walk = o.walk, head = o.head, tx = 0, tz = 0;
       // make way for the pointer: an oval of bare stone, and a lane behind it that closes again

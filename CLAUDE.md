@@ -23,12 +23,12 @@ Next.js 16 (App Router, Turbopack), React 19, TypeScript, three, lenis. Plain CS
 app/page.tsx          # the whole page as plain text: first paint, and the full site when WebGL or JavaScript is missing
 app/show.tsx          # client: loads site/engine.js over the plain page, keyboard links to the sections
 content/profile.ts    # ALL portfolio copy. Edit text only here.
-site/story.js         # order of scenes and joins, and how long each one is
+site/story.js         # order of scenes and joins, how long each one is and how fast it may play
 site/engine.js        # scroll position in, one scene or one join out; sets everything up ahead of time
 site/power.js         # measures the graphics chip; the result picks strong, middle or weak settings
-site/crowd            # opening, about, projects (people on a square)
+site/crowd            # opening, about, projects (people on a square); flight.js is the camera path through the Meridian blocks
 site/pins             # quote (pin screen)
-site/paper            # skills (pop-up book)
+site/paper            # skills (pop-up book); figures.js holds the small paper models on the rings
 site/cord             # contact (cord and tin can)
 site/joins            # turntable, silk, fold, shutter, dusk: the moves between scenes
 site/media            # pictures and data the scenes load
@@ -38,7 +38,7 @@ screenshots/          # user's reference sites (taste reference, not to copy)
 
 Branches: `samples` holds the design chooser these scenes were picked from (its own Vite project, own history). `overnight/2026-12-10` holds the older worlds (Monolith, Nocturne, Codex).
 
-A scene module exports `{ theme, mount(el, { width, height, reduced, quality, breathe }) }` and mount returns `{ frame(u, time, dt, pointer), resize(w, h), press?, ahead?(u), settled?(), dispose() }`. A join exports `{ lean?, prepare(overlay, ...), start(...) }` and start returns `{ seek(t, now), sees?(t), end() }`.
+A scene module exports `{ theme, mount(el, { width, height, reduced, quality, breathe }) }` and mount returns `{ frame(u, time, dt, pointer), resize(w, h), rewind?, press?, ahead?(u), settled?(), dispose() }`. A join exports `{ lean?, prepare(overlay, ...), start(...) }` and start returns `{ seek(t, now), sees?(t), end() }`.
 
 ## Banned (overused AI-site patterns)
 
@@ -53,7 +53,8 @@ A scene module exports `{ theme, mount(el, { width, height, reduced, quality, br
 ## Performance
 
 Target: an office PC with built-in graphics at 1920x1080 stays near 60 fps, and no frame during a scroll takes longer than about 50 ms.
-- Nothing is built while scrolling. Scenes mount one after another at load, each draws once unseen, heavy preparation runs in workers or in slices with `breathe()`.
+- Nothing is built while scrolling. A spinner covers the page until all scenes and joins are set up and drawn once unseen (9 s at most); heavy preparation runs in workers or in slices with `breathe()`.
+- The picture never jumps with the wheel: `follow()` in `site/engine.js` moves it after the page with a soft start and stop and the top speeds from `site/story.js`.
 - During a join only the join draws. Scenes stand still unless `quality.strong`.
 - Scenes that can rest do (paper, cord): they draw only when something moved, and keep their picture (`preserveDrawingBuffer`).
 - Weak machines get fewer samples and a slightly smaller picture, never a different design.

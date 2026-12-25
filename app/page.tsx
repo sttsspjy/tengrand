@@ -58,10 +58,13 @@ export default function Page() {
           </p>
         </section>
       </main>
+      <div className="wait" role="status">
+        <span>Loading</span>
+      </div>
       <Show />
       <div className="spacer" aria-hidden="true" style={{ height: `${(TOTAL + 1) * 100}lvh` }} />
       <noscript>
-        <style>{`.spacer,.stage,.skip{display:none}.plain{position:static;height:auto;overflow:visible;padding:8vh var(--m)}.plain h1,.plain section{display:block}.plain section{margin-top:12vh}.plain p{max-width:34em;margin-top:.6em}.plain :is(.role,.state){position:static;width:auto}`}</style>
+        <style>{`.spacer,.stage,.skip,.wait{display:none}.plain{position:static;height:auto;overflow:visible;padding:8vh var(--m)}.plain h1,.plain section{display:block}.plain section{margin-top:12vh}.plain p{max-width:34em;margin-top:.6em}.plain :is(.role,.state){position:static;width:auto}`}</style>
       </noscript>
     </>
   );

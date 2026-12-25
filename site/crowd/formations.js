@@ -158,15 +158,16 @@ export function buildKeys({ N, aspect, portrait, U }) {
   {
     const k = mk("mirae", portrait ? tallV(92) : fitV(56, 100), portrait ? 28 : 33);
     const [x0, zc] = portrait ? k.at(0.075, 0.37) : k.at(0.068, 0.315), [x1] = portrait ? k.at(1.03, 0.37) : k.at(1.02, 0.315);
-    const sp = portrait ? 1.5 : 1.72, n = Math.round((x1 - x0) / sp); k.x0 = x0; k.x1 = x0 + n * sp; k.zc = zc; k.line = zc + (portrait ? 16.2 : 16.4);
+    // the recording is a band that runs past the frame on both sides and comes in again on the right
+    const sp = portrait ? 1.5 : 1.72, xa = k.at(-0.02, 0.2)[0] - 5, n = Math.ceil((k.at(1.02, 0.2)[0] + 9 - xa) / sp); k.x0 = x0; k.x1 = x1; k.xa = xa; k.L = n * sp; k.zc = zc; k.line = zc + (portrait ? 16.2 : 16.4);
     k.add(x0, k.line, Math.PI / 2, { dyn: 9, grp: 9 });
-    const parts = portrait ? [[0, 0.3, 1], [0.385, 0.66, 2], [0.75, 1, 1]] : [[0, 0.29, 1], [0.33, 0.6, 2], [0.635, 0.79, 1], [0.825, 1, 2]];
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, p = parts.find((q) => t >= q[0] - 0.001 && t <= q[1] + 0.001); if (!p) { k.add(x0 + i * sp, zc, 0, { dyn: 9, tag: 0, a: x0 + i * sp }); continue; }
+    const parts = portrait ? [[0, 0.3, 1], [0.385, 0.66, 2], [0.75, 0.94, 1]] : [[0, 0.28, 1], [0.32, 0.58, 2], [0.615, 0.77, 1], [0.805, 0.965, 2]];
+    for (let i = 0; i < n; i++) {
+      const t = i / n, p = parts.find((q) => t >= q[0] - 0.001 && t <= q[1] + 0.001); if (!p) { k.add(xa + i * sp, zc, 0, { dyn: 9, a: xa + i * sp, c: rnd(), d: rnd() }); continue; }
       const q = (t - p[0]) / (p[1] - p[0]), env = Math.sin(Math.PI * clamp(q * 0.94 + 0.03)) ** 0.55;
       const syl = 0.32 + 0.68 * Math.abs(Math.sin(i * 0.83 + p[0] * 9)) * (0.55 + 0.45 * Math.sin(i * 0.31 + p[2] * 2)) + 0.2 * Math.sin(i * 2.1);
       const half = Math.max(1.1, (portrait ? 11 : 12.6) * env * clamp(syl, 0.14, 1)), m = Math.max(1, Math.round(half / 0.8));
-      for (let j = -m; j <= m; j++) k.add(x0 + i * sp + jit(0.05), zc + j * 0.8, jit(0.25), { dyn: 9, tag: p[2], a: x0 + i * sp, b: j / m, c: rnd(), d: (k.n * 0.61803) % 1 });
+      for (let j = -m; j <= m; j++) k.add(xa + i * sp + jit(0.05), zc + j * 0.8, jit(0.25), { dyn: 9, tag: p[2], a: xa + i * sp, b: j / m, c: rnd(), d: (k.n * 0.61803) % 1 });
     }
     k.fn = "record"; plan.drain = k.line + 0.75;
     plan.ways.push([k.at(-0.12, 0.5)[0], k.line, k.at(1.12, 0.5)[0], k.line, 1.2]);

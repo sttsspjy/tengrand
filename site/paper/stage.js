@@ -28,16 +28,21 @@ const paperVS = /* glsl */ `
 attribute float aSide;
 varying vec3 vW, vN, vT; varying vec2 vUv; varying float vSide;
 varying vec3 vTint;
-#ifdef USE_INSTANCING
+#if defined(USE_INSTANCING) || defined(TINT)
 attribute vec3 aTint;
 #endif
 void main(){
   mat4 M = modelMatrix; vTint = vec3(1.);
   #ifdef USE_INSTANCING
   M = M * instanceMatrix; vTint = aTint;
+  #elif defined(TINT)
+  vTint = aTint;
   #endif
   vec4 w = M * vec4(position, 1.);
   vW = w.xyz; vN = mat3(transpose(inverse(M))) * normal; vT = mat3(M) * vec3(1., 0., 0.);
+  #ifdef TINT
+  if (abs(normal.x) > .7) vT = mat3(M) * vec3(0., 0., 1.);
+  #endif
   vUv = uv; vSide = aSide;
   #ifdef USE_INSTANCING
   vUv *= vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); vUv += instanceMatrix[3].xz;
@@ -257,10 +262,10 @@ export class Stage {
   }
   setFibre(bytes, n = 1024) { const t = (this.fibre = this.u.uFibre.value = new THREE.DataTexture(bytes, n, n)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
   // One material per named part; the palette fills in the colours.
-  mat(name, { through = 0.42, tooth = 2.0, crease = 0, stack = 0.06 } = {}) {
+  mat(name, { through = 0.42, tooth = 2.0, crease = 0, stack = 0.06, tint = false } = {}) {
     let m = this.mats.get(name);
     if (!m) {
-      m = new THREE.ShaderMaterial({ vertexShader: paperVS, fragmentShader: paperFS(...this.taps),
+      m = new THREE.ShaderMaterial({ vertexShader: paperVS, fragmentShader: paperFS(...this.taps), defines: tint ? { TINT: 1 } : {},
         uniforms: { ...this.u, uFront: { value: new THREE.Color(1, 1, 1) }, uBack: { value: new THREE.Color(1, 1, 1) }, uCore: { value: new THREE.Color(1, 1, 1) }, uCore2: { value: new THREE.Color(1, 1, 1) }, uTable: { value: name === "table" ? 1 : 0 }, uThrough: { value: through }, uTooth2: { value: tooth }, uCrease: { value: crease }, uStack: { value: stack } } });
       this.mats.set(name, m);
     }
