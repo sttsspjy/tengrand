@@ -13,24 +13,32 @@ Rules:
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind v4 (`@import "tailwindcss"`, no config file) · motion · gsap + @gsap/react · lenis · ogl · three + @react-three/fiber + drei · postprocessing.
-- Borrow freely from open-source UI code (React Bits https://reactbits.dev, source https://github.com/DavidHDev/react-bits). **Copy the component source into the repo and adapt it.** Don't add a package for one component. Mark copied files with one line: `// Adapted from React Bits (MIT)`.
+Next.js 16 (App Router, Turbopack), React 19, TypeScript, three, lenis. Plain CSS. The scenes in `site/` are plain JavaScript modules without React.
+- Borrow freely from open-source code. Copy the source into the repo and adapt it; don't add a package for one component.
 - `typescript.ignoreBuildErrors` is OFF. Build must typecheck.
 
 ## File map
 
 ```
-app/(gate)/           # `/`: AI-ethics questionnaire; the result routes the visitor to one world
-app/v5 · v6 · v7      # the three worlds: Monolith · Nocturne · Codex. Each self-contained: layout.tsx (fonts) · page.tsx · _components/ · *.module.css
-content/profile.ts    # ALL portfolio copy: profile, chapter names, capabilities, projects. Edit text only here.
-content/quiz.ts       # questionnaire copy, world mapping and scoring, WORLD_COOKIE / RESTART_HREF
-proxy.ts              # serves the chosen world at "/" from the tg_world cookie; /restart clears it; typed /vN redirects to "/" in production
-public/vN/            # sample-specific assets
-scripts/shot.mjs      # headless Edge probe: screenshots down the page, console errors, FPS, GPU
+app/page.tsx          # the whole page as plain text: first paint, and the full site when WebGL or JavaScript is missing
+app/show.tsx          # client: loads site/engine.js over the plain page, keyboard links to the sections
+content/profile.ts    # ALL portfolio copy. Edit text only here.
+site/story.js         # order of scenes and joins, and how long each one is
+site/engine.js        # scroll position in, one scene or one join out; sets everything up ahead of time
+site/power.js         # measures the graphics chip; the result picks strong, middle or weak settings
+site/crowd            # opening, about, projects (people on a square)
+site/pins             # quote (pin screen)
+site/paper            # skills (pop-up book)
+site/cord             # contact (cord and tin can)
+site/joins            # turntable, silk, fold, shutter, dusk: the moves between scenes
+site/media            # pictures and data the scenes load
+scripts/              # perf.mjs, cost.mjs, look.mjs (see Verify)
 screenshots/          # user's reference sites (taste reference, not to copy)
 ```
 
-Worlds are isolated: a world never imports from another world or the gate. Fonts load per world via `next/font` in its `layout.tsx`. No global CSS beyond `app/globals.css` reset.
+Branches: `samples` holds the design chooser these scenes were picked from (its own Vite project, own history). `overnight/2026-12-10` holds the older worlds (Monolith, Nocturne, Codex).
+
+A scene module exports `{ theme, mount(el, { width, height, reduced, quality, breathe }) }` and mount returns `{ frame(u, time, dt, pointer), resize(w, h), press?, ahead?(u), settled?(), dispose() }`. A join exports `{ lean?, prepare(overlay, ...), start(...) }` and start returns `{ seek(t, now), sees?(t), end() }`.
 
 ## Banned (overused AI-site patterns)
 
@@ -42,26 +50,27 @@ Worlds are isolated: a world never imports from another world or the gate. Fonts
 - Centered hero with "Hi, I'm X 👋" + two buttons; scroll-down mouse icon; floating particles for decoration
 - Custom cursor dot+ring follower (the old site's cliché)
 
-## Performance (smooth on modern hardware, not a cage)
+## Performance
 
-Target hardware: modern laptop chips (Apple M-series, recent Intel/AMD iGPU) and modern phones (iPhone 13+/recent Android flagships). Ambition wins over budget, as long as it stays smooth there.
-- Prefer one WebGL context; two is acceptable when it buys a real effect. Render loops pause when off-screen and when the tab is hidden.
-- DPR ≤2 (≤1.5 for heavy shaders). Adaptive resolution if frame time climbs.
-- Prefer `transform`/`opacity`/shader uniforms. Filters, blends and clip-paths are fine on transitions/short moments, not as permanent per-frame layers over the whole page.
-- No React state updates per scroll frame (refs / ScrollTrigger / motion values).
-- Heavy visuals via `next/dynamic` (`ssr:false`) behind a static first paint.
+Target: an office PC with built-in graphics at 1920x1080 stays near 60 fps, and no frame during a scroll takes longer than about 50 ms.
+- Nothing is built while scrolling. Scenes mount one after another at load, each draws once unseen, heavy preparation runs in workers or in slices with `breathe()`.
+- During a join only the join draws. Scenes stand still unless `quality.strong`.
+- Scenes that can rest do (paper, cord): they draw only when something moved, and keep their picture (`preserveDrawingBuffer`).
+- Weak machines get fewer samples and a slightly smaller picture, never a different design.
+- No React state per scroll frame. Loops pause when the tab is hidden. DPR 2 at most.
 - `prefers-reduced-motion` gets a calm, fully readable version.
-- Check: smooth scrolling at 1600×900 on the probe's integrated GPU; zero console errors; no horizontal overflow at 390px wide.
 
 ## Verify
 
-1. `npm run dev` (port 3000). Each sample at `/vN` (direct world paths work in development only). Append `?entry` to play the gate-to-world arrival.
-2. `node scripts/shot.mjs /vN <outDir> [--mobile]`. Then read the PNGs and JSON (fps, worstMs, errors, gpu).
-3. `npm run typecheck`.
+1. `npm run build`, then `npx next start -p 8790`. Measure the built site, not the dev server.
+2. `node scripts/perf.mjs http://127.0.0.1:8790/ --w=1920 --h=1080 --luid=0,66223`: a full scroll with real wheel events. `--luid` picks the graphics chip; on this PC `0,66223` is the built-in one and `0,54837` the RTX (they can change after a restart; the result names the chip). One run at a time per chip.
+3. `node scripts/cost.mjs <url> [--only=pins,paper]`: milliseconds per frame of each scene.
+4. `node scripts/look.mjs <url> <outDir> [--w=390 --h=844 --dpr=2] [--at=0.2,1.5] [--reduced]`, then read the pictures.
+5. Zero console errors, no sideways scrolling at 390 px.
 
 ## Git
 
-Single maintainer. Commit straight to `main`, short imperative messages. No branches, PR rules or rebase policy.
+Single maintainer. Commit straight to `main`, short imperative messages. Vercel deploys `main`. No PR rules or rebase policy.
 
 ## Comments
 

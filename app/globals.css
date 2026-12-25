@@ -1,18 +1,198 @@
-@import "tailwindcss";
-
-/* Global layer stays neutral: each sample owns its colors/fonts inside its own route wrapper. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 html {
   -webkit-text-size-adjust: 100%;
+  background: #cbbba5;
 }
 body {
   margin: 0;
-  min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto !important;
+
+/* ---- the scenes ---- */
+.stage {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100lvh;
+  overflow: hidden;
+  --bar: calc(100lvh - 100svh);
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+}
+.layer.off {
+  visibility: hidden;
+}
+.layer.off * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  visibility: hidden;
+}
+.twin {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: none;
+  pointer-events: none;
+}
+
+/* ---- keyboard: straight to a part of the page ---- */
+.skip {
+  position: fixed;
+  z-index: 10;
+  top: 16px;
+  left: 16px;
+}
+.skip a {
+  position: absolute;
+  padding: 10px 16px;
+  background: #231c17;
+  color: #f4ede3;
+  font: 500 17px/1.2 "Hanken Grotesk Variable", sans-serif;
+  white-space: nowrap;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip a:focus-visible {
+  transform: none;
+}
+
+/* ---- the page in plain text: first paint, and everything when the scenes cannot run ---- */
+.plain {
+  --m: clamp(56px, 6.2vw, 120px);
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100lvh;
+  overflow: hidden;
+  background: #cbbba5;
+  color: #231c17;
+  font: 450 clamp(17px, 1.18vw, 23px) / 1.42 "Hanken Grotesk Variable", "Pretendard", sans-serif;
+}
+.plain h1,
+.plain h2,
+.plain h3,
+.plain p {
+  margin: 0;
+}
+.plain a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+.plain h1,
+.plain section {
+  display: none;
+}
+.plain .role {
+  position: absolute;
+  left: var(--m);
+  bottom: clamp(44px, 6.4vh, 84px);
+  font-size: clamp(30px, 2.7vw, 54px);
+  font-weight: 520;
+  line-height: 1.05;
+  letter-spacing: -0.022em;
+}
+.plain .state {
+  position: absolute;
+  right: var(--m);
+  bottom: clamp(44px, 6.4vh, 84px);
+  width: min(27em, 34vw);
+}
+@media (max-aspect-ratio: 17/20) {
+  .plain {
+    --m: 22px;
+    --bar: calc(100lvh - 100svh);
   }
+  .plain .role {
+    bottom: calc(120px + var(--bar));
+    font-size: 29px;
+  }
+  .plain .state {
+    left: var(--m);
+    right: var(--m);
+    bottom: calc(30px + var(--bar));
+    width: auto;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+}
+.midway .plain header {
+  visibility: hidden;
+}
+.live .plain {
+  display: none;
+}
+.still .spacer,
+.still .stage,
+.still .skip {
+  display: none;
+}
+.still .plain {
+  position: static;
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+  padding: clamp(32px, 8vh, 96px) var(--m) clamp(48px, 10vh, 120px);
+}
+.still .plain header {
+  visibility: visible;
+}
+.still .plain h1,
+.still .plain section {
+  display: block;
+}
+.still .plain :is(.role, .state) {
+  position: static;
+  width: auto;
+}
+.still .plain h1 {
+  font-size: clamp(58px, 17vw, 300px);
+  font-weight: 640;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  margin-left: -0.05em;
+}
+.still .plain .role {
+  margin: 0.8em 0 0.5em;
+}
+.still .plain p {
+  max-width: 34em;
+}
+.still .plain section {
+  margin-top: clamp(72px, 14vh, 160px);
+}
+.still .plain h2 {
+  font-size: clamp(34px, 4vw, 72px);
+  font-weight: 560;
+  line-height: 1.02;
+  letter-spacing: -0.034em;
+  max-width: 14em;
+}
+.still .plain h3 {
+  font-size: clamp(22px, 2vw, 34px);
+  font-weight: 520;
+  line-height: 1.2;
+  letter-spacing: -0.017em;
+  margin: 1.4em 0 0.3em;
+}
+.still .plain h2 + p {
+  margin-top: 1.2em;
+}
+.still .plain p + p {
+  margin-top: 0.6em;
 }

@@ -1,4 +1,4 @@
-// Single source of portfolio copy. Every sample reads from here; edit text here only.
+// Single source of portfolio copy. The site reads from here; edit text here only.
 
 export const profile = {
   name: "Jaeyoung",
@@ -116,9 +116,9 @@ export const projects: Project[] = [
   {
     id: "mirae",
     name: "Mirae",
-    kind: "Desktop app · Electron",
+    kind: "Desktop app",
     year: 2026,
-    desc: "A desktop app for recording user research interviews. It records the screen, camera and audio, transcribes the conversation live and labels who is speaking, and links notes to the recording's timeline. Recordings stay on the computer, and observers can watch from a browser.",
+    desc: "A desktop app for recording user research interviews. It records the screen, camera and audio, transcribes the conversation live and labels who is speaking, and links notes to the recording's timeline.",
     stack: ["Electron", "React", "TypeScript", "ffmpeg", "Live ASR", "Cloudflare Tunnel"],
     status: "To be revealed",
   },
