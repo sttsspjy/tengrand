@@ -1,0 +1,97 @@
+<!doctype html><canvas id=c></canvas><script>
+window.bake = async (S = {}) => {
+const W = 8192, H = 2048, c = document.getElementById('c'); c.width = 4; c.height = 4;
+const gl = c.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true }); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
+let seed = 11; const R = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646, G = () => { let s = 0; for (let i = 0; i < 6; i++) s += R(); return (s - 3) / 1.2; };
+const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\nprecision highp float; precision highp int;\n' + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
+const tex = (w, h, f = gl.RGBA16F) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, f, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+const CR = []; { const n = 31; for (let i = 0; i < n; i++) { const big = R(); CR.push([(i + .5 + (R() - .5) * 1.1) / n, .365 + .10 * R() + .03 * big, .0024 + .0060 * big * R() + .0012 * big, .070 + .085 * big * R() + .02 * big]); } for (let i = 0; i < 26; i++) CR.push([R(), .55 + .30 * R(), .0012 + .0018 * R(), .05 + .06 * R()]); }
+const NC = CR.length, CRG = `const vec4 K[${NC}] = vec4[${NC}](${CR.map((c) => `vec4(${c.map((v) => v.toFixed(5)).join(",")})`).join(",")});
+ float edgeOf(float i, float r, float d){ float s = d < 0. ? 0. : 40.; return .45 + .95*vn(vec2(r*13. + i*7.3, i + s), 1e5); }
+ // fibres part around every opening and are pressed into cords along its sides
+ float around(float a, float r){ float o = a; for (int i = 0; i < ${NC}; i++) { vec4 k = K[i]; float x = (r - k.y)/k.w; if (abs(x) > 1.) continue; float d = a - k.x; d -= floor(d + .5); float g = pow(1. - x*x, 1.15)*k.z*edgeOf(float(i), r, d), R = k.z*2.7; if (abs(d) > R) continue; o += (d < 0. ? -1. : 1.)*(g + abs(d)*(1. - g/R)) - d; } return o; }
+ float hole(float a, float r){ float m = 0.; for (int i = 0; i < ${NC}; i++) { vec4 k = K[i]; float x = (r - k.y)/k.w; if (abs(x) > 1.) continue; float d = a - k.x; d -= floor(d + .5); float g = pow(1. - x*x, 1.15)*k.z*edgeOf(float(i), r, d); m = max(m, smoothstep(g*1.10, g*.35, abs(d))*smoothstep(.0002, .0030, g)*(.45 + .55*fract(float(i)*.618))*(i < 31 ? 1. : .55)); } return m; }`;
+const NO = `float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+ float vn(vec2 p, float per){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); float x0=mod(i.x,per), x1=mod(i.x+1.,per); return mix(mix(h12(vec2(x0,i.y)),h12(vec2(x1,i.y)),f.x),mix(h12(vec2(x0,i.y+1.)),h12(vec2(x1,i.y+1.)),f.x),f.y); }
+ float sway(float a, float r){ return (vn(vec2(a*13., r*1.5), 13.) - .5)*.0060 + (vn(vec2(a*47., r*2.6 + 9.), 47.) - .5)*.0030*smoothstep(.1, .5, r); }
+ float wreath(float a){ float z = abs(vn(vec2(a*34., 7.), 34.) - .5)*2.; return .275 + .070*(vn(vec2(a*8.,3.),8.)-.5)*2. + .050*(z - .4) + .022*(vn(vec2(a*96.,1.),96.)-.5); }`;
+const vs = NO + CRG + `
+ layout(location=0) in vec4 A; layout(location=1) in vec4 B; layout(location=2) in vec4 C; // A: a0, r0, r1, width  B: height, tone, wave, seed  C: kind, drift, clump, tip
+ out vec4 v; flat out vec4 vB; flat out float vK; out float vT;
+ // fibres gather into cords and part again: every cell of the circle pulls its fibres together by an amount that changes along the radius
+ float clump(float a, float F, float r, float sd, float k){ float x = a*F, i = floor(x), c = i + .5 + .30*(h12(vec2(mod(i, F), sd)) - .5); float n = vn(vec2(mod(i, F)*7.31 + sd, r*(3.4 + F*.012) + 11.*h12(vec2(mod(i, F), sd + 4.))), 1e5);
+   float s = k*smoothstep(.18, .74, n)*mix(.25, 1., smoothstep(.30, .62, vn(vec2(a*11. + sd*0., r*2.5 + sd), 11.)))*(.55 + .6*h12(vec2(mod(i, F), sd + 9.))); return (c - x)*s/F; }
+ float path(float r, float t){
+   float open = smoothstep(.10, .34, r)*(1. - .4*smoothstep(.72, 1., r));
+   float a = A.x + clump(A.x, 700., r, 3., .42*C.z) + clump(A.x, 230., r, 2., .52*C.z*open) + clump(A.x, 71., r, 1., .36*C.z*open) + C.y*(t - .3)*(B.w - .5)*.8;
+   a += sway(fract(A.x), r) + (vn(vec2(a*150., r*6. + 9.), 150.) - .5)*.0011;
+   a += B.z*sin(r*(15. + 16.*fract(B.w*13.)) + B.w*50.)*.00022*smoothstep(.2, .5, r);
+   if (C.x < 5.5) a += around(A.x, r) - A.x; // the deepest threads run straight on and are seen through the openings
+   return a; }
+ void main(){ int k = gl_VertexID; float t = float(k/2)/96., s = float(k%2)*2. - 1.; float r0 = A.y, r1 = A.z;  float r = mix(r0, r1, t), e = .004; vec2 p = vec2(path(r, t), r), q = vec2(path(r + e, t + e/(r1 - r0)), r + e);
+   float ph = .36 + .64*r; vec2 d = normalize(vec2((q.x - p.x)*6.2832*ph, (q.y - p.y)*.64)); vec2 n = vec2(-d.y, d.x);
+   float taper = smoothstep(0., C.w, t)*smoothstep(0., C.w, 1. - t); float w = A.w*(.25 + .75*taper)*(.55 + .9*vn(vec2(t*6. + B.w*99., B.w*31.), 9999.));
+   p += vec2(n.x/(6.2832*ph), n.y/.64)*s*w; v = vec4(s, r, t, taper); vB = B; vK = C.x; vT = t; float o = float(gl_InstanceID%3 - 1);
+   gl_Position = vec4((p.x + o)*2. - 1., p.y*2. - 1., 0., 1.); }`;
+const fs = NO + `in vec4 v; flat in vec4 vB; flat in float vK; in float vT; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+ void main(){ float x = v.x, prof = sqrt(max(0., 1. - x*x)); float h = vB.x*(.30 + .70*v.w) + prof*vB.x*.30; float streak = vn(vec2(x*2. + vB.w*77., vT*14.), 9999.); float al = smoothstep(0., .75, prof)*smoothstep(0., .5, v.w); o0 = vec4(h, vB.y*(.75 + .5*streak), prof, 1.)*al; o1 = vec4(vK/5., fract(vB.w*57.31), 0., 1.)*al; }`;
+const P = prog(vs, fs);
+const low = [], top = []; let inst = low; const add = (a0, r0, r1, w, h, tone, wave, kind, drift, clump = 1, tip = .12) => inst.push([a0, r0, r1, w, h, tone, wave, R(), kind, drift, clump, tip]);
+const lay = (n, f) => { for (let i = 0; i < n; i++) f(R()); };
+// the soft bed
+lay(5200, (a) => add(a, -.02 + R() * .3, .5 + R() * .56, .002 + R() * .003, .05 + R() * .14, .15 + R() * .7, .3, 1, .004, .35, .3));
+lay(1500, (a) => add(a, .2 + R() * .2, .7 + R() * .4, .004 + R() * .005, .12 + R() * .12, .3 + R() * .7, .3, 1, .004, .6, .4));
+inst = top;
+// fine threads that run all the way from the pupil to the rim, so nothing ends in a fringe
+lay(9800, (a) => add(a, -.03, 1.1, .0006 + R() * .0009, .15 + R() * .24, .05 + R() * .75, .5 + R(), 2, R() * .003, .25 + .75 * R(), .03));
+lay(2600, (a) => { const r0 = .1 + R() * .3; add(a, r0, r0 + .4 + R() * .4, .0008 + R() * .0012, .06 + R() * .07, .05 + R() * .35, .5 + R(), 6, R() * .004, .8, .4); });
+lay(4200, (a) => { const r0 = -.03 + R() * .5; add(a, r0, r0 + .35 + R() * .7, .0007 + R() * .0012, .24 + R() * .22, .15 + R() * .8, .5 + R(), 2, R() * .004, 1, .45); });
+// cords that rise slowly out of the inner zone
+lay(2600, (a) => { const r0 = .06 + R() * .40; add(a, r0, R() < .75 ? 1.1 : r0 + .35 + R() * .4, .0009 + R() * .0016, .34 + R() * .20, .3 + R() * .6, .5 + R(), 3, .001 + R() * .005, .95, .5); });
+lay(560, (a) => { const r0 = .10 + R() * .22; add(a, r0, R() < .85 ? 1.12 : r0 + .5 + R() * .3, .0018 + R() * .0026, .44 + R() * .16, .5 + R() * .5, .4 + R() * .6, 3, .002, .95, .6); });
+low.sort((p, q) => p[4] - q[4]); top.sort((p, q) => p[4] - q[4]);
+const vb = gl.createBuffer(), vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(i, 1); }
+const strands = (list) => { const A = tex(W, H), B = tex(W, H), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, B, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(P); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  const d = new Float32Array(list.flatMap((s) => [...s, ...s, ...s])), n = list.length * 3; gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+  for (let o = 0; o < n; o += 1500) { for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16 + o * 48); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 194, Math.min(1500, n - o)); gl.finish(); }
+  gl.disable(gl.BLEND); return [A, B]; };
+const [L0] = strands(low), [U0, U1] = strands(top), n = (low.length + top.length) * 3;
+const FV = `out vec2 uv; void main(){ vec2 p = vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.); uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`, ev = gl.createVertexArray();
+const pass = (p, target, w, h, t) => { gl.bindVertexArray(ev); gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, w, h); gl.useProgram(p); t.forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(gl.getUniformLocation(p, 't' + i), i); }); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+const fbo = (t) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return f; };
+// the bed is out of focus: a wide soft blur
+const BL = (d) => prog(FV, `in vec2 uv; uniform sampler2D t0; out vec4 o; void main(){ vec4 s = vec4(0.); float w = 0., ph = 6.2832*(.36 + .64*uv.y); for (int i = -12; i <= 12; i++) { float k = float(i)/12., g = exp(-3.*k*k); s += g*texture(t0, vec2(uv.x + ${d ? "0." : "k*.014/ph"}, clamp(uv.y + ${d ? "k*.03" : "0."}, 0., 1.))); w += g; } o = s/w; }`);
+const L1 = tex(W, H), L2 = tex(W, H), G1 = fbo(L1), G2 = fbo(L2); pass(BL(0), G1, W, H, [L0]); pass(BL(1), G2, W, H, [L1]);
+// relief: bed, web over it, swelling at the wreath, contraction furrows
+const T1 = tex(W, H), F1 = fbo(T1);
+pass(prog(FV, NO + CRG + `in vec2 uv; uniform sampler2D t0, t1; out vec4 o; void main(){ float a = uv.x, r = uv.y, w = wreath(a); vec4 u = texture(t0, uv)*.4 + (texture(t0, uv+vec2(1.2/8192.,0.)) + texture(t0, uv-vec2(1.2/8192.,0.)))*.3; vec4 l = texture(t1, uv);
+  float swell = .13*exp(-pow((r-w)/.050, 2.)) - .13*smoothstep(w + .03, w-.13, r); float fur = 0.; for (int i=0;i<4;i++){ float f = float(i), rc = .600 + .092*f + .040*(vn(vec2(a*5., f*3.), 5.) - .5) + .010*(vn(vec2(a*23., f*3.), 23.) - .5); fur -= .15*exp(-pow((r-rc)/.017,2.))*smoothstep(.22,.55,vn(vec2(a*4., f*7.+2.),4.)); }
+  float al = u.w, cr = hole(a - sway(a, r), r); float h = l.x*.8*(1. - al) + u.x*.85*(1. - .45*cr) - .06*cr; o = vec4(clamp(h + swell + fur + .08, 0., 1.2), al, u.y/max(al, .02), l.y/max(l.w, .05)); }`), F1, W, H, [U0, L2]);
+// occlusion at three scales
+const T2 = tex(W, H), F2 = fbo(T2);
+pass(prog(FV, NO + `in vec2 uv; uniform sampler2D t0; out vec4 o; void main(){ float h = texture(t0, uv).x, r = uv.y, ph = 6.2832*(.36+.64*r); vec3 occ = vec3(0.); float j = h12(gl_FragCoord.xy)*6.28;
+  for (int s=0;s<3;s++){ float R = s==0?.007: s==1?.020:.050, sum=0.; for(int i=0;i<20;i++){ float q=(float(i)+.5)/20., an=float(i)*2.39996+j; vec2 d=vec2(cos(an)/ph, sin(an)/.64)*R*sqrt(q); float g=texture(t0, vec2(uv.x+d.x, clamp(uv.y+d.y,0.,1.))).x; sum+=clamp((g-h)*(s==0?1.2:s==1?1.7:2.0), 0., 1.); } occ[s]=1.-sum/20.; } o = vec4(occ, h); }`), F2, W, H, [T1]);
+// pigment
+const CO = prog(FV, NO + CRG + `in vec2 uv; uniform sampler2D t0, t1, t2, t3; out vec4 o; vec3 s2l(vec3 c){ return pow(c, vec3(2.2)); }
+  void main(){ vec4 s = texture(t0, uv), q = texture(t1, uv), u = texture(t2, uv); float kind = texture(t3, uv).x/max(texture(t3, uv).w, .02)*5., a = uv.x, r = uv.y, w = wreath(a), al = s.y, tone = s.z, bed = s.w, prof = u.z/max(u.w, .02);
+   float cr = hole(a - sway(a, r), r), sd = texture(t3, uv).y/max(texture(t3, uv).w, .02); float mid = vn(vec2(a*15., r*3.), 15.), fine = vn(vec2(a*640., r*9.), 640.), cloud = vn(vec2(a*7., r*2.2 + 5.), 7.);
+   // the bed: dark olive and slate, a little warmer inside
+   vec3 under = mix(s2l(vec3(.270, .290, .235)), s2l(vec3(.530, .545, .445)), clamp(bed*.75 + (mid - .5)*.5, 0., 1.));
+   vec3 cord = mix(s2l(vec3(.40, .430, .350)), s2l(vec3(.725, .725, .605)), clamp(tone*.85 + (cloud - .5)*.60 + (vn(vec2(a*71., r*1.5), 71.) - .5)*.45, 0., 1.)); cord *= .62 + .38*prof;
+   vec3 honey = mix(s2l(vec3(.215, .155, .090)), s2l(vec3(.600, .465, .285)), clamp(tone*.9 + .05, 0., 1.))*(.62 + .38*prof), honeyBed = s2l(vec3(.185, .130, .080))*(.7 + .8*bed);
+   float b2 = vn(vec2(a*6., 4.), 6.), b3 = vn(vec2(a*29., 6.), 29.), reach = .10 + .16*b2 + .07*(b3 - .5) + .62*sd*sd*sd; float warm = 1. - smoothstep(w - .22, w + .05 + reach, r); warm *= mix(1., .80 + .4*fine, smoothstep(w - .1, w + .1, r)); warm = clamp(warm, 0., 1.); // ochre thins out along every fibre, each to a length of its own
+   float warmBed = 1. - smoothstep(w - .20, w + .20 + .16*b2, r);
+   vec3 top = mix(cord, honey, warm*.90), c = mix(mix(under, honeyBed, warmBed*.8), top, al*.90)*(1. - .58*cr);
+   float zone = smoothstep(w + .03, w - .14, r); c = mix(c, c*vec3(.76, .68, .60), zone*.6);
+   c *= 1. + .20*exp(-pow((r - w)/.040, 2.))*(.4 + .9*vn(vec2(a*60., 8.), 60.)); // the wreath catches light
+   c *= mix(1., .60, smoothstep(.09, .0, r)); float bead = smoothstep(.034 + .022*vn(vec2(a*110.,0.),110.), .010, r); c = mix(c, s2l(vec3(.17,.10,.06))*(.6 + .8*vn(vec2(a*110., 5.),110.)), bead); // pigment frill at the pupil
+   for (int i=0;i<5;i++){ float f=float(i); vec2 p=vec2(h12(vec2(f,13.)), .45+.42*h12(vec2(f,18.))); float d=a-p.x; d-=floor(d+.5); float rad=.008+.016*h12(vec2(f,5.)); float n=vn(vec2(a*300., r*60.),300.)*.6 + vn(vec2(a*110., r*22.),110.)*.4; float m=smoothstep(rad, rad*.2, length(vec2(d*5., (r-p.y)*.64)) + (n-.5)*rad*1.1); c=mix(c, c*vec3(.50,.34,.20)+vec3(.010,.005,.0), m*.62); } // freckles
+   float occ = pow(q.x, 1.05)*pow(q.y, .9)*pow(q.z, .9); c *= occ*.52 + .48; c *= .80 + .40*vn(vec2(a*22., r*1.2 + 3.), 22.); c *= 1. - .38*smoothstep(.50, 1., r); o = vec4(c, 1.); }`);
+const SO = prog(FV, `in vec2 uv; uniform sampler2D t0; out vec4 o; void main(){ vec3 c = texture(t0, uv).rgb, s = vec3(0.); float r = uv.y, ph = 6.2832*(.36+.64*r), w = 0.; for (int i=0;i<28;i++){ float q=(float(i)+.5)/28., an=float(i)*2.39996; vec2 d=vec2(cos(an)/ph, sin(an)/.64)*.012*q; float k=1.2-q; s+=k*texture(t0, vec2(uv.x+d.x, clamp(uv.y+d.y,0.,1.))).rgb; w+=k; } s/=w; c = mix(c, s, .62); o = vec4(pow(clamp(c, 0., 1.), vec3(1./2.2)), 1.); }`);
+const T3 = tex(W, H), F3 = fbo(T3); pass(CO, F3, W, H, [T1, T2, U0, U1]);
+const HO = prog(FV, `in vec2 uv; uniform sampler2D t0; out vec4 o; void main(){ float h=0.; for(int j=0;j<2;j++) for(int i=0;i<2;i++) h+=texture(t0, uv+vec2((float(i)-.5)/8192., (float(j)-.5)/2048.)).x*.25; o=vec4(vec3(h/1.2),1.); }`);
+const out = async (p, t, w, h) => { c.width = w; c.height = h; pass(p, null, w, h, t); const b = await new Promise((r) => c.toBlob(r, 'image/png')); const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+return { color: await out(SO, [T3], 6144, 1024), height: await out(HO, [T1], 6144, 1024), strands: n / 3 };
+};
+</script>

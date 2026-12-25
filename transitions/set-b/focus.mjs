@@ -1,0 +1,14 @@
+// node transitions/set-b/focus.mjs loud:quote,silk:hero [--mobile]: marks where focusOf finds the subject of each scene.
+import { chromium } from "playwright-core"; import fs from "node:fs"; import path from "node:path"; import os from "node:os";
+const mobile = process.argv.includes("--mobile"), W = mobile ? 390 : 1600, H = mobile ? 844 : 900, mix = process.argv[2].split(","), locks = path.join(os.tmpdir(), "tg-shot-locks"); let held; process.on("exit", () => held && fs.rmSync(held, { force: true }));
+while (!held) { for (let i = 0; i < 4 && !held; i++) { const f = path.join(locks, `s${i}`); try { fs.writeFileSync(f, String(process.pid), { flag: "wx" }); held = f; } catch {} } if (!held) await new Promise((r) => setTimeout(r, 400)); }
+const br = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=d3d11", "--ignore-gpu-blocklist", "--disable-features=LocalNetworkAccessChecks"] }), page = await br.newPage({ viewport: { width: W, height: H } });
+await page.route("**/play.html*", async (r) => { const q = await r.fetch(); await r.fulfill({ response: q, body: (await q.text()).replaceAll("player/player.js", `player/player.js?fresh=${Date.now()}`) }); });
+await page.route("**/play.html?html-proxy*", async (r) => { const q = await r.fetch(); await r.fulfill({ response: q, body: (await q.text()).replace(/player\/player\.js(\?[^"']*)?/g, `player/player.js?fresh=${Date.now()}`) }); });
+page.on("pageerror", (e) => console.log(String(e).slice(0, 300)));
+for (const m of mix) {
+  await page.goto(`http://127.0.0.1:3217/play.html?mix=${m},${m === "paper:hero" ? "loud:hero" : "paper:hero"}&t=cut`); await page.waitForFunction(() => window.__play, null, { timeout: 60000 }); await page.evaluate(() => window.__play.ready()); await page.waitForTimeout(700);
+  const r = await page.evaluate(async ([w, h]) => { const { focusOf } = await import("/transitions/set-b/snap.js"); const l = document.querySelector(".layer"); window.__play.force(window.__play.segs[1].a - 0.002); await new Promise((q) => setTimeout(q, 600)); const out = []; for (const [rad, reach] of [[Math.min(0.5, (w / h) * 0.7), 0.3], [Math.min(0.62, (w / h) * 0.8), 0.55]]) { const at = await new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(() => q(focusOf(l, w, h, rad, reach))))); out.push([at.map((v) => +v.toFixed(2)), focusOf.last]); const d = document.createElement("div"); d.style.cssText = `position:fixed;z-index:99;border:4px solid ${out.length > 1 ? "#0f0" : "#0ff"};border-radius:50%;width:${rad * h}px;height:${rad * h}px;left:${w / 2 + (at[0] * h) / 2 - (rad * h) / 2}px;top:${h / 2 - (at[1] * h) / 2 - (rad * h) / 2}px`; document.body.append(d); } return out; }, [W, H]);
+  console.log(m, JSON.stringify(r)); await page.screenshot({ path: `shots/mix/set-b-focus-${m.replace(":", "-")}${mobile ? "-m" : ""}.jpg`, type: "jpeg", quality: 80 });
+}
+await br.close(); process.exit(0);

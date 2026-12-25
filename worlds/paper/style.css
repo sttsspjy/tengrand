@@ -1,0 +1,59 @@
+.w-paper{font-family:"Host Grotesk Variable",sans-serif;font-kerning:normal;text-rendering:geometricPrecision;text-wrap:pretty;-webkit-font-smoothing:antialiased;--m:max(5vw,40px)}
+.w-paper canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.w-paper section{position:absolute;inset:0;pointer-events:none;color:var(--ink)}
+.w-paper section[hidden]{display:none}
+.w-paper h1,.w-paper h2,.w-paper h3,.w-paper p,.w-paper ul,.w-paper li{margin:0;padding:0;list-style:none;font-weight:400;font-size:inherit}
+.w-paper .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.w-paper .ln{display:block;overflow:hidden;padding-bottom:.16em;margin-bottom:-.16em}
+.w-paper .ln>span{display:block;will-change:transform}
+.w-paper a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em;pointer-events:auto;outline-offset:6px}
+.w-paper a:hover{text-decoration-thickness:2px}
+.w-paper a:focus-visible,.w-paper button:focus-visible{outline:2px solid currentColor;outline-offset:6px;border-radius:2px}
+.w-paper .ln:focus-within{overflow:visible}
+.w-paper .skills button:focus-visible{outline-offset:0;outline-width:1.5px;box-shadow:none;padding-inline:.25em;margin-inline:-.25em}
+
+.w-paper .hero .role{position:absolute;left:var(--m);bottom:max(5.4vh,30px);font-size:clamp(26px,2.5vw,44px);font-weight:500;letter-spacing:-.022em;line-height:1.08}
+.w-paper .hero .st{position:absolute;right:var(--m);bottom:max(5.4vh,30px);width:min(27em,40vw);font-size:clamp(17px,1.2vw,22px);line-height:1.42}
+
+.w-paper .quote .q{position:absolute;left:var(--m);top:11vh;width:6.6em;font-size:clamp(46px,6.3vw,120px);font-weight:500;letter-spacing:-.04em;line-height:1}
+.w-paper .about .col{position:absolute;left:var(--m);top:12vh;width:28vw}
+.w-paper .about .a1{font-size:clamp(23px,2.05vw,38px);font-weight:500;letter-spacing:-.02em;line-height:1.24}
+.w-paper .about .a2{font-size:clamp(17px,1.2vw,22px);line-height:1.45;margin-top:1.5em;max-width:21em}
+.w-paper .about .a2+.a2{margin-top:.9em}
+.w-paper .skills ul{position:absolute;left:var(--m);top:50%;translate:0 -50%;width:26.5vw}
+.w-paper .skills li{position:absolute;left:0;top:0;width:100%}
+.w-paper .skills button{appearance:none;background:none;border:0;margin:0;padding:.17em 0;font:inherit;color:inherit;font-size:clamp(23px,2.05vw,38px);font-weight:500;letter-spacing:-.022em;line-height:1.15;text-align:left;cursor:pointer;pointer-events:auto;display:block;width:fit-content;opacity:.62;transition:opacity .4s}
+.w-paper .skills li.on button,.w-paper .skills button:hover{opacity:1}
+.w-paper .skills .dt{position:absolute;left:0;top:100%;width:100%;padding:.15em 0 1.3em;font-size:clamp(17px,1.2vw,22px);line-height:1.45}
+.w-paper .skills .dt p{opacity:var(--dt)}
+.w-paper .skills .dt p+p{margin-top:.35em}
+.w-paper .hy{display:inline-block;transform:scaleX(.66);margin-inline:-.055em}
+.w-paper .nb{white-space:nowrap}
+.w-paper .proj .col{position:absolute;left:var(--m);top:11vh;width:min(22em,27vw);font-size:clamp(17px,1.2vw,22px);line-height:1.45}
+.w-paper .proj .nm{font-size:clamp(44px,5.2vw,96px);font-weight:500;letter-spacing:-.04em;line-height:1;margin-left:-.04em}
+.w-paper .proj .kd{font-weight:500;margin-top:.9em}
+.w-paper .proj .ds,.w-paper .proj .sk,.w-paper .proj .go{margin-top:1em}
+.w-paper .contact .col{position:absolute;left:var(--x);top:var(--top);translate:-50% 0;text-align:center}
+.w-paper .contact .em{font-size:var(--fs);font-weight:500;letter-spacing:-.035em;line-height:1.1;white-space:nowrap}
+.w-paper .contact .gh{font-size:max(calc(var(--fs)*.38),17px);margin-top:calc(var(--fs)*.42)}
+.w-paper .proj.home .col{left:auto;right:var(--m)}
+
+@media (max-aspect-ratio:1/1){
+.w-paper{--m:max(6vw,22px)}
+.w-paper .hero .role{bottom:auto;top:67vh;font-size:clamp(27px,7.4vw,52px)}
+.w-paper .hero .st{right:auto;left:var(--m);bottom:auto;top:calc(67vh + clamp(27px,7.4vw,52px)*1.75);width:min(24em,88vw);font-size:clamp(17px,4.4vw,26px)}
+.w-paper .quote .q{top:auto;bottom:9vh;font-size:clamp(44px,13vw,104px)}
+.w-paper .about .col{top:auto;bottom:4.5vh;width:88vw}
+.w-paper .about .a1{font-size:clamp(21px,5.6vw,40px)}
+.w-paper .about .a2{font-size:clamp(16px,4.15vw,25px);margin-top:1em;max-width:none}
+.w-paper .about .a2+.a2{margin-top:.6em}
+.w-paper .skills ul{top:auto;bottom:3.5vh;translate:none;width:88vw}
+.w-paper .skills button{font-size:clamp(22px,5.7vw,40px)}
+.w-paper .skills .dt{font-size:clamp(16px,4.15vw,25px);line-height:1.38}
+.w-paper .proj .col,.w-paper .proj.home .col{left:var(--m);right:auto;top:59vh;width:88vw;font-size:clamp(16px,4.15vw,25px);line-height:1.42}
+.w-paper .proj .nm{font-size:clamp(42px,11.6vw,88px)}
+.w-paper .proj .ds,.w-paper .proj .sk,.w-paper .proj .go{margin-top:.65em}
+.w-paper .proj .kd{margin-top:.7em}
+}
+@media (min-aspect-ratio:1/1) and (max-aspect-ratio:3/2){.w-paper .skills ul{width:23vw}}
+@media (min-aspect-ratio:1/1) and (max-aspect-ratio:3/2){.w-paper .about .col{top:8vh;width:25vw}.w-paper .about .a2{max-width:21.5vw;line-height:1.4;margin-top:1.1em}}

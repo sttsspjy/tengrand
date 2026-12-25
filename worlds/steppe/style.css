@@ -1,0 +1,57 @@
+.w-steppe{position:absolute;inset:0;overflow:hidden;font-family:"Albert Sans Variable","Albert Sans",sans-serif;font-kerning:normal;font-optical-sizing:auto;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;--ink:#14222e;--pale:#f4f3ee;--m:clamp(24px,5.6vw,104px);line-height:1.5;font-size:clamp(17px,1.19vw,21px);font-weight:450}
+.w-steppe canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.w-steppe *{margin:0;padding:0;box-sizing:border-box}
+.w-steppe p{text-wrap:pretty}
+.w-steppe section{position:absolute;inset:0;pointer-events:none;visibility:hidden}
+.w-steppe a,.w-steppe button{pointer-events:auto;color:inherit;font:inherit;letter-spacing:inherit}
+.w-steppe a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);transition:text-decoration-color .3s}
+.w-steppe a:hover{text-decoration-color:currentColor}
+.w-steppe a:focus-visible,.w-steppe button:focus-visible{outline:2px solid currentColor;outline-offset:5px;border-radius:2px}
+.w-steppe button{background:none;border:0;text-align:left;cursor:pointer}
+.w-steppe .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.w-steppe .hero{color:var(--pale)}
+.w-steppe .hero div{position:absolute;left:var(--m);top:clamp(64px,11.2vh,120px);width:min(25em,calc(100vw - 2*var(--m)))}
+.w-steppe .role{font-size:clamp(26px,2.15vw,38px);line-height:1.14;letter-spacing:-.012em;font-weight:520;margin-bottom:.55em}
+.w-steppe .about{color:var(--ink)}
+.w-steppe .about div{position:absolute;left:var(--m);top:clamp(60px,10.6vh,116px);width:min(1080px,calc(100vw - 2*var(--m)))}
+.w-steppe .lead{font-size:clamp(27px,2.75vw,48px);line-height:1.17;letter-spacing:-.017em;font-weight:500;text-wrap:balance;max-width:23.5em}
+.w-steppe .rest{display:flex;gap:clamp(28px,3.4vw,64px);margin-top:1.75em}
+.w-steppe .rest p{flex:0 1 21em;text-wrap:pretty}
+.w-steppe .skills{color:var(--ink)}
+.w-steppe .skills h2,.w-steppe .projects h2{position:absolute}
+.w-steppe .skills ul{list-style:none}
+.w-steppe .skills .g{position:absolute;top:0;left:0}
+.w-steppe .skills .g button{position:absolute;white-space:nowrap;color:var(--pale);font-weight:520;font-size:clamp(16px,1.13vw,20px);line-height:1.25;padding:12px 0;opacity:.9;transition:opacity .35s,color .4s .18s}
+.w-steppe .skills .g button[aria-expanded=true]{color:#070c12;font-weight:640}
+.st[data-season=snow] .skills .g button{color:var(--ink);opacity:.86}
+.w-steppe .skills .g button:hover,.w-steppe .skills .g button[aria-expanded=true]{opacity:1}
+.w-steppe .skills .d{position:absolute;transition:opacity .4s;width:22em}
+.w-steppe .skills .d p{font-size:clamp(22px,1.62vw,29px);line-height:1.22;letter-spacing:-.012em;font-weight:520;text-wrap:balance;margin-bottom:.7em}
+.w-steppe .skills .d li{line-height:1.5}
+.w-steppe .skills .two{columns:2;column-gap:2.2em;width:max-content}
+.w-steppe .skills .two li{break-inside:avoid}
+.w-steppe .projects{color:var(--pale)}
+.w-steppe .projects article{position:absolute;left:var(--m);top:clamp(60px,10.6vh,116px);width:min(25em,calc(100vw - 2*var(--m)))}
+.w-steppe .projects article:nth-of-type(1){color:var(--ink);width:min(30em,calc(100vw - 2*var(--m)))}
+.w-steppe .projects h3{font-size:clamp(44px,4.5vw,80px);line-height:1;letter-spacing:-.028em;font-weight:560;margin:0 0 .3em -.045em}
+.w-steppe .projects .k{font-weight:560;margin-bottom:.35em}
+.w-steppe .projects .s{margin-top:.8em;opacity:.86}
+.w-steppe .projects .l{margin-top:.8em;font-weight:560}
+.w-steppe .contact{color:var(--pale)}
+.w-steppe .contact div{position:absolute;left:var(--m);top:clamp(64px,15vh,170px)}
+.w-steppe .mail{font-size:clamp(27px,4.3vw,76px);line-height:1.1;letter-spacing:-.024em;font-weight:520}
+.w-steppe .mail a{text-decoration-thickness:.035em;text-underline-offset:.16em}
+.w-steppe .git{margin-top:1.3em;font-size:clamp(18px,1.4vw,24px)}
+@media (max-aspect-ratio:1/1){
+.w-steppe{font-size:17px;--m:24px;line-height:1.45}
+.w-steppe .hero div{top:64px}
+.w-steppe .about div{top:56px}
+.w-steppe .lead{font-size:27px}
+.w-steppe .rest{flex-direction:column;gap:.9em;margin-top:1.2em}.w-steppe .rest p{flex:none}
+.w-steppe .skills .g button{font-size:17px;padding:7px 0;left:24px!important}
+.w-steppe:not([data-season=snow]) .skills .g button[aria-expanded=true]{color:var(--pale)}
+.w-steppe .skills .d{left:24px!important;width:calc(100vw - 48px)}
+.w-steppe .mail{font-size:clamp(26px,9.4vw,52px)}
+.w-steppe .projects article{top:56px}
+.w-steppe .contact div{top:96px}
+}

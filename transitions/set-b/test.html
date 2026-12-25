@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Transition test</title>
+<style>*{box-sizing:border-box}html,body{margin:0;background:#000}#stage{position:fixed;inset:0;overflow:hidden;isolation:isolate}.layer{position:absolute;inset:0;overflow:hidden;contain:strict}.overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+.t{font-family:"Hanken Grotesk Variable",sans-serif;width:100%;height:100%;position:relative}.t canvas{position:absolute;inset:0;width:100%;height:100%}
+.t h1{position:absolute;margin:0;font-weight:500;letter-spacing:-.035em;line-height:1.02;font-size:clamp(38px,5.6vw,92px);max-width:11em;text-wrap:balance}.t p{position:absolute;margin:0;font-size:clamp(17px,1.25vw,20px);line-height:1.45;max-width:26em}</style></head><body><div id="stage"></div>
+<script type="module">
+import "@fontsource-variable/hanken-grotesk";
+import { profile, quotes } from "../../player/content.js";
+const S = {
+  silo: { img: new URL("../../assets/img/photo/08-project-concrete-silo.jpg", import.meta.url).href, ground: "#2f8091", ink: "#fff", accent: "#c98b6a", dark: true, h: profile.name, p: profile.statement, pos: "l" },
+  hill: { img: new URL("../../assets/img/photo/03-about-house-on-hill.jpg", import.meta.url).href, ground: "#7fa9d8", ink: "#0c1a2c", accent: "#d9c9a0", dark: false, h: quotes.alive, p: profile.about[1], pos: "l" },
+  lamp: { img: new URL("../../assets/img/photo/02-quote-alt-lighthouse-beams.jpg", import.meta.url).href, ground: "#0b1526", ink: "#f2ead8", accent: "#ffe2a8", dark: true, h: quotes.motion, p: profile.about[2], pos: "l" },
+  red: { ground: "#d8341c", ink: "#140604", accent: "#fff3e6", dark: false, h: quotes.louder, p: profile.about[0], pos: "l", disc: "#160a08" },
+  chalk: { ground: "#e4e6e6", ink: "#15181a", accent: "#2b5fd9", dark: false, h: quotes.louder, p: profile.about[0], pos: "l", disc: "#2b5fd9" },
+};
+const q = new URLSearchParams(location.search), stage = document.getElementById("stage");
+async function scene(id) {
+  const s = S[id], layer = document.createElement("div"); layer.className = "layer"; stage.append(layer);
+  layer.innerHTML = `<div class="t" style="color:${s.ink};background:${s.ground}"><canvas></canvas><h1 style="left:5vw;top:9vh">${s.h}</h1><p style="left:5vw;bottom:8vh">${s.p}</p></div>`;
+  const cv = layer.querySelector("canvas"), gl = cv.getContext("webgl2", { antialias: true });
+  const mk = (t, c) => { const x = gl.createShader(t); gl.shaderSource(x, c); gl.compileShader(x); return x; }, P = gl.createProgram();
+  gl.attachShader(P, mk(gl.VERTEX_SHADER, `#version 300 es\nout vec2 v;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);v=p;gl_Position=vec4(p*2.-1.,0,1);}`));
+  gl.attachShader(P, mk(gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float;in vec2 v;out vec4 o;uniform sampler2D t;uniform vec4 k;uniform vec3 g,d;void main(){if(k.z<.5){vec2 q=v-.5;q*=k.y>k.x?vec2(k.x/k.y,1.):vec2(1.,k.y/k.x);o=vec4(texture(t,vec2(q.x,-q.y)+.5).rgb,1);}else{vec2 p=(v-vec2(k.x>1.?.74:.6,.47))*vec2(k.x,1.);float r=length(p),e=fwidth(r);vec3 c=mix(g*.55,g,smoothstep(0.,.36,length(p+vec2(-.05,.07))-.2));c=mix(c,g,smoothstep(.2,.55,r)*.6);float m=smoothstep(e,-e,r-.27);c=mix(c,d*(.75+.9*pow(max(0.,1.-length(p-vec2(-.09,.1))/.42),2.)),m);o=vec4(c,1);}}`));
+  gl.linkProgram(P); gl.useProgram(P);
+  let ia = 1; if (s.img) { const im = new Image(); im.src = s.img; await im.decode(); ia = im.width / im.height; gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); }
+  const hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  gl.uniform3fv(gl.getUniformLocation(P, "g"), hx(s.ground)); gl.uniform3fv(gl.getUniformLocation(P, "d"), hx(s.disc ?? "#000000"));
+  const draw = () => { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, 2); if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } gl.viewport(0, 0, cv.width, cv.height); const va = w / h; gl.uniform4f(gl.getUniformLocation(P, "k"), s.img ? va / Math.max(va, ia) * 1 : va, s.img ? 1 : 1, s.img ? 0 : 1, 0); if (s.img) { gl.uniform4f(gl.getUniformLocation(P, "k"), va, ia, 0, 0); } gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  return { layer, theme: s, draw };
+}
+const mods = import.meta.glob("../*/index.js");
+const [A, B] = await Promise.all([scene(q.get("a") ?? "silo"), scene(q.get("b") ?? "chalk")]);
+await document.fonts.load('500 1em "Hanken Grotesk Variable"');
+let cur = null, t = 0, frames = [], last = performance.now(), auto = 0, errors = [], mountMs = 0;
+const R = { errors, async use(id) { R.end(); const def = (await mods[`../${id}/index.js`]()).default; const overlay = document.createElement("div"); overlay.className = "overlay"; stage.append(overlay); await new Promise((r) => setTimeout(r, 300)); A.draw(); B.draw(); const s = performance.now(); try { cur = { overlay, inst: def.mount(overlay, { a: A.layer, b: B.layer, themeA: A.theme, themeB: B.theme, width: innerWidth, height: innerHeight, reduced: q.has("still") }) }; } catch (e) { errors.push(String(e.stack)); } mountMs = performance.now() - s; },
+  end() { if (!cur) return; cur.inst.dispose(); cur.overlay.remove(); cur = null; },
+  seek(v) { t = v; }, only(k) { R.end(); A.layer.style.visibility = k === "a" ? "visible" : "hidden"; B.layer.style.visibility = k === "b" ? "visible" : "hidden"; },
+  both() { A.layer.removeAttribute("style"); B.layer.removeAttribute("style"); }, styles: () => [A.layer.getAttribute("style"), B.layer.getAttribute("style")], mountMs: () => mountMs,
+  async bench() { frames = []; auto = performance.now(); await new Promise((r) => setTimeout(r, 6000)); auto = 0; const s = [...frames].sort((a, b) => a - b); return { avg: +(1000 / (s.reduce((a, b) => a + b, 0) / s.length)).toFixed(0), p95: +s[Math.floor(s.length * .95)].toFixed(1), worst: +s.at(-1).toFixed(1) }; } };
+(function loop(now) { if (auto) { t = (Math.max(0, now - auto) / 3000) % 1; frames.push(now - last); } const dt = Math.min(.05, (now - last) / 1000); last = now; if (cur) { A.draw(); B.draw(); try { cur.inst.seek(t, now, dt); } catch (e) { if (errors.length < 4) errors.push(String(e.stack)); } } else { A.draw(); B.draw(); } requestAnimationFrame(loop); })(last);
+window.__t = R;
+</script></body></html>

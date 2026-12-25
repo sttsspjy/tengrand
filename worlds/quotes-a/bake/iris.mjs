@@ -1,0 +1,4 @@
+import { createRequire } from "node:module"; const { chromium } = createRequire(import.meta.url)("playwright-core"); import fs from "node:fs";
+const br = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] }); const p = await br.newPage(); p.on("console", (m) => console.log(m.text())); p.on("pageerror", (e) => console.log(e.message));
+await p.route("**/x.html", (r) => r.fulfill({ contentType: "text/html", body: fs.readFileSync("bake.html", "utf8") })); await p.goto("http://localhost/x.html");
+const o = await p.evaluate((s) => window.bake(s), JSON.parse(process.argv[2] ?? "{}")); console.log("strands", o.strands); fs.writeFileSync("color.png", Buffer.from(o.color, "base64")); fs.writeFileSync("height.png", Buffer.from(o.height, "base64")); await br.close();

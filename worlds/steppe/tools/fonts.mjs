@@ -1,0 +1,8 @@
+import { chromium } from "playwright-core";
+const F=[["albert-sans","Albert Sans Variable",600],["hanken-grotesk","Hanken Grotesk Variable",600],["red-hat-display","Red Hat Display Variable",600],["wix-madefor-display","Wix Madefor Display Variable",600],["geologica","Geologica Variable",500],["host-grotesk","Host Grotesk Variable",600],["schibsted-grotesk","Schibsted Grotesk Variable",600],["onest","Onest Variable",600],["mona-sans","Mona Sans Variable",600],["instrument-sans","Instrument Sans Variable",600],["figtree","x",500]].slice(0,10);
+const b=await chromium.launch({channel:"msedge",headless:true});const p=await b.newPage({viewport:{width:1600,height:1500}});
+await p.goto("http://127.0.0.1:3217/catalog.html").catch(()=>{});
+const css=F.map(([d,n])=>`@font-face{font-family:"${n}";src:url(/node_modules/@fontsource-variable/${d}/files/${d}-latin-wght-normal.woff2);font-weight:100 900}`).join("");
+await p.setContent(`<style>${css}body{margin:20px;background:#ccd;columns:2}div{break-inside:avoid;margin-bottom:22px}</style>`+F.map(([d,n,w])=>`<div style="font-family:'${n}'"><div style="font-size:92px;font-weight:${w};line-height:1;margin:0">JAEYOUNG</div><div style="font-size:52px;font-weight:${w};line-height:1.05;margin:0">Motion is the message.</div><div style="font-size:18px;margin:0;line-height:1.45">${d}: I work with several AI coding agents at once. I plan the work, hand each agent a task, review what they write and stay responsible for the result.</div></div>`).join(""));
+await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(500);
+await p.screenshot({path:"shots/steppe/fonts.png"});await b.close();

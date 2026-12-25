@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jaeyoung</title>
+<link rel="icon" href="data:," />
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#000}
+html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}
+#stage{position:fixed;inset:0;overflow:hidden;isolation:isolate}
+.layer{position:absolute;inset:0;overflow:hidden;contain:strict;visibility:hidden}
+.overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+body{scrollbar-width:none}body::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body>
+<div id="stage"></div><div id="spacer"></div>
+<script type="module">
+import { createPlayer, stepsFrom } from "../../player/player.js?silk";
+const q = new URLSearchParams(location.search);
+const opt = { world: q.get("world"), scene: q.get("scene"), mix: q.get("mix"), t: q.get("t") };
+const { steps, transitions } = await stepsFrom(opt);
+const palettes = {};
+if (q.get("palette") && opt.world) palettes[opt.world] = q.get("palette");
+for (const p of (q.get("palettes") ?? "").split(",").filter(Boolean)) { const [w, id] = p.split(":"); palettes[w] = id; }
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+window.__play = await createPlayer({ stage: document.getElementById("stage"), spacer: document.getElementById("spacer"), steps, transitions, palettes, reduced: q.has("still") || matchMedia("(prefers-reduced-motion: reduce)").matches });
+if (q.has("k")) window.__play.goto(+q.get("k"), +(q.get("f") ?? steps[+q.get("k")].world.scenes[steps[+q.get("k")].i].hold[0]), false);
+addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.goto != null) window.__play.goto(e.data.goto, e.data.f ?? 0.5, true); });
+</script>
+</body>
+</html>

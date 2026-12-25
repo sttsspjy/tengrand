@@ -1,0 +1,70 @@
+.hs{font-family:"Albert Sans Variable",sans-serif;color:#fff6ec;background:#241a2c;-webkit-font-smoothing:antialiased;font-kerning:normal;--b:clamp(16px,1.14vw,22px);font-size:var(--b);line-height:1.5;font-weight:420}
+.hs *{margin:0;padding:0;box-sizing:border-box}
+.hs canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hs-hold{opacity:0;pointer-events:none}
+.hs-s{position:absolute;inset:0;pointer-events:none}
+.hs-t{visibility:hidden}
+.hs a{color:inherit;pointer-events:auto;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);transition:text-decoration-color .3s}
+.hs a:hover{text-decoration-color:currentColor}
+.hs a:focus-visible,.hs button:focus-visible{outline:2px solid currentColor;outline-offset:6px;border-radius:2px}
+.hs-ghost{position:absolute;color:transparent;white-space:nowrap;line-height:1;transform:translateY(-50%);font-weight:620;user-select:none;overflow:hidden}
+h2.hs-ghost{font-size:1px;left:0;top:0}
+.hs-intro{position:absolute;max-width:33em}
+.hs-role{font-size:1.5em;font-weight:520;letter-spacing:-.018em;line-height:1.15;margin-bottom:.45em}
+.hs-state{font-size:1.02em;line-height:1.48;text-wrap:pretty}
+.hs-about{color:#2a2530}
+.hs-about .hs-t{position:absolute;width:29.5em;max-width:calc(100vw - 48px)}
+.hs-about p{font-size:1em;line-height:1.55;margin-top:1em;text-wrap:pretty}
+.hs-about .hs-lead{font-size:1.62em;line-height:1.3;font-weight:480;letter-spacing:-.014em;margin:0 0 1.05em}
+.hs-col{position:absolute;pointer-events:auto;visibility:hidden;color:#fff6ec;min-height:46%}
+.hs-col button{all:unset;cursor:pointer;display:grid;width:100%;font-size:1.43em;font-weight:600;letter-spacing:-.018em;line-height:1.16;visibility:inherit}
+.hs-sh,.hs-li{grid-area:1/1;text-wrap:balance}
+.hs-sh{color:var(--dim)}
+.hs-li,.hs-more{color:var(--lit)}
+.hs-more{opacity:0;font-size:1em;line-height:1.36;margin-top:.8em}
+.hs-more ul{list-style:none;margin-top:.95em;font-size:1.045em}
+.hs-more li{line-height:1.2;margin-top:.36em;text-wrap:balance}
+.hs-p{position:absolute;width:27em}
+.hs-p[data-id=home]{width:22em}
+.hs-p[data-id=flowstate]{width:23em}
+.hs-p[data-id=meridian]{width:18.5em}
+.hs-p h3{font-size:3em;font-weight:600;letter-spacing:-.03em;line-height:1;margin-left:-.04em}
+.hs-kind{margin-top:.55em;font-weight:560}
+.hs-desc{margin-top:.8em;text-wrap:pretty}
+.hs-stack{text-wrap:balance;margin-top:.8em;font-size:max(15px,.92em)}
+.hs-p a,.hs-status{display:inline-block;margin-top:.8em;font-weight:560}
+.hs-contact .hs-t{position:absolute}
+.hs-mail{display:block;font-size:2.7em;font-weight:560;letter-spacing:-.028em;line-height:1.1}
+.hs-contact .hs-mail{text-decoration-thickness:2px;text-underline-offset:.16em}
+.hs-git{display:inline-block;margin-top:1em;font-size:1.2em}
+.hs-p[data-id=home],.hs[data-pal=lapis] .hs-p[data-id=flowstate],.is-tall .hs-p[data-id=meridian]{color:#2a2228}
+.hs-jump *{transition:none!important}
+/* small sideways windows: the walls get narrow before the letters do */
+@media (max-width:1360px){.hs:not(.is-tall) .hs-p[data-id=mirae]{width:33em}.hs:not(.is-tall) .hs-more li{display:inline}.hs:not(.is-tall) .hs-more li:not(:last-child)::after{content:", "}}
+@media (max-width:1140px){.hs:not(.is-tall) .hs-in p{display:none}.hs:not(.is-tall) .hs-more ul{margin-top:0}.hs:not(.is-tall) .hs-col button{font-size:1em}.hs:not(.is-tall) .hs-about .hs-lead{font-size:1.3em}}
+/* upright screens: every text sits in the calm lower or upper part of its own wall */
+.is-tall .hs-intro{width:74.4vw;max-width:none}
+.is-tall .hs-role{font-size:1.45em}
+.is-tall .hs-about .hs-t{left:6.2vw;right:6.2vw;top:27.5%;bottom:44px;width:auto;max-width:none;display:flex;flex-direction:column}
+.is-tall .hs-about .hs-lead+p{margin-top:auto}
+.is-tall .hs-about .hs-lead{font-size:1.4em}
+.is-tall .hs-p{left:6.2vw;right:6.2vw;width:auto!important;top:auto;bottom:84px}
+.is-tall .hs-p h3{font-size:2.7em}
+.is-tall .hs-skills{display:flex;flex-direction:column;justify-content:flex-end;padding:0 6.2vw 48px}
+.is-tall .hs-li{display:none}
+.is-tall .hs-sh{color:inherit;mask-image:none!important}
+.is-tall .hs-more{color:inherit;mask-image:none!important}
+.is-tall .hs-col{position:static;min-height:0;padding:0;color:#1b131a!important}
+.is-tall .hs-col button{min-height:36px;align-items:center;font-size:1.12em}
+.is-tall .hs-more{display:grid;grid-template-rows:0fr;margin:0;transition:grid-template-rows .36s cubic-bezier(.4,0,.2,1),opacity .35s;font-size:.96em}
+.is-tall .hs-col.is-open .hs-more{grid-template-rows:1fr;opacity:1}
+.is-tall .hs-more li{line-height:inherit;margin:0}
+.is-tall .hs-in{overflow:hidden;min-height:0}
+.is-tall .hs-in p{padding-top:2px}
+.is-tall .hs-more ul{margin:.3em 0 .7em}
+.is-tall .hs-more li{display:inline}
+.is-tall .hs-more li:not(:last-child)::after{content:", "}
+.is-tall .hs-contact .hs-t{left:6.2vw;top:36.5%}
+.is-tall .hs-mail{font-size:1.95em}
+.is-tall .hs-about,.is-tall .hs-p[data-id=home],.is-tall .hs-p[data-id=flowstate],.is-tall .hs-p[data-id=meridian]{color:#1b131a}
+.is-tall.hs{--b:clamp(16px,calc(9.6px + 1.64vw),24px)}

@@ -1,0 +1,53 @@
+.scr { position: absolute; inset: 0; overflow: hidden; color: var(--ink); font-family: "Hanken Grotesk Variable", system-ui, sans-serif; font-weight: 400; font-kerning: normal; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; --m: clamp(28px, 5vw, 104px); }
+.scr canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scr section { position: absolute; margin: 0; }
+.scr h1, .scr h2, .scr h3, .scr p, .scr ul { margin: 0; padding: 0; list-style: none; font-weight: inherit; }
+.scr .nb { white-space: nowrap; }
+.scr a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color 0.25s; }
+.scr a:hover { text-decoration-color: currentColor; }
+.scr a:focus-visible, .scr button:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; border-radius: 2px; }
+
+.scr .hero { left: var(--m); bottom: 31vh; width: min(25vw, 400px); }
+.scr .hero h1 { font-size: clamp(44px, 4.4vw, 84px); font-weight: 500; letter-spacing: -0.035em; line-height: 1; margin-left: -0.04em; }
+.scr .hero .role { font-size: clamp(19px, 1.45vw, 26px); margin-top: 0.7em; letter-spacing: -0.01em; }
+.scr .hero .say { font-size: clamp(16px, 1.1vw, 19px); line-height: 1.5; margin-top: 1.5em; color: var(--soft); text-wrap: pretty; }
+
+.scr .quote { left: var(--m); bottom: 5.6vh; color: var(--silk-ink); }
+.scr .quote p { font-size: clamp(44px, 4.8vw, 104px); font-weight: 460; letter-spacing: -0.04em; line-height: 1; margin-left: -0.05em; white-space: nowrap; }
+
+.scr .about { right: var(--m); top: 50%; transform: translateY(-50%); width: min(33vw, 560px); }
+.scr .about p { font-size: clamp(16px, 1.15vw, 20px); line-height: 1.52; color: var(--soft); margin-top: 1.3em; text-wrap: pretty; }
+.scr .about p:first-child { font-size: clamp(24px, 1.95vw, 36px); line-height: 1.3; letter-spacing: -0.018em; color: var(--ink); margin: 0 0 1.2em; }
+
+.scr .sk { right: var(--m); top: 50%; transform: translateY(-50%); width: min(35vw, 580px); color: var(--stage-ink); }
+.scr .sk h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.scr .sk button { all: unset; cursor: pointer; display: block; width: 100%; box-sizing: border-box; padding: 0.24em 0; font-size: clamp(23px, 1.95vw, 36px); letter-spacing: -0.02em; line-height: 1.2; opacity: calc(0.6 + 0.4 * var(--w, 0)); }
+.scr .sk button:hover { opacity: 1; }
+.scr .sk .more { display: grid; overflow: hidden; height: calc(var(--w, 0) * (var(--mh, 104px) + 0.9em)); font-weight: 400; opacity: calc(var(--w, 0) * 1.6 - 0.6); font-size: clamp(16px, 1.1vw, 19px); line-height: 1.5; align-content: start; }
+.scr .sk .more p { padding-top: 0.2em; }
+.scr .sk .items { color: var(--stage-soft); text-wrap: balance; }
+
+.scr .pj { left: var(--m); top: 46%; transform: translateY(-50%); width: min(31vw, 520px); color: var(--stage-ink); }
+.scr .pj h2 { font-size: clamp(44px, 4.4vw, 84px); font-weight: 500; letter-spacing: -0.035em; line-height: 1; margin-left: -0.04em; }
+.scr .pj .kind { margin-top: 0.75em; font-size: clamp(17px, 1.25vw, 22px); }
+.scr .pj .desc { margin-top: 1.5em; font-size: clamp(17px, 1.2vw, 21px); line-height: 1.5; text-wrap: pretty; }
+.scr .pj .stack { margin-top: 1.1em; font-size: clamp(16px, 1.05vw, 18px); line-height: 1.5; color: var(--stage-soft); text-wrap: pretty; }
+.scr .pj a, .scr .pj .status { display: inline-block; margin-top: 1.4em; font-size: clamp(17px, 1.2vw, 21px); }
+
+.scr .end { left: var(--m); top: 50%; transform: translateY(-54%); width: min(56vw, 1000px); }
+.scr .end .mail { display: block; width: max-content; font-size: clamp(40px, 4.3vw, 84px); font-weight: 450; letter-spacing: -0.04em; line-height: 1.1; margin-left: -0.04em; text-underline-offset: 0.15em; text-decoration-thickness: 2px; }
+.scr .end .git { display: inline-block; margin-top: 1em; font-size: clamp(20px, 1.6vw, 28px); }
+.scr .end .credit { margin-top: 7em; font-size: clamp(15px, 0.95vw, 17px); line-height: 1.5; color: var(--soft); max-width: 27em; text-wrap: pretty; }
+
+.scr.port { --m: 24px; }
+.scr.port .hero { right: var(--m); width: auto; bottom: 34px; }
+.scr.port .hero h1 { font-size: 50px; } .scr.port .hero .role { font-size: 19px; margin-top: 0.5em; } .scr.port .hero .say { font-size: 16px; margin-top: 0.9em; }
+.scr.port .quote { bottom: 9vh; } .scr.port .quote p { line-height: 1.02; }
+.scr.port .about { left: var(--m); right: var(--m); width: auto; top: auto; bottom: 30px; transform: none; }
+.scr.port .about p { color: var(--ink); font-size: 16px; line-height: 1.46; margin-top: 0.8em; } .scr.port .about p:first-child { font-size: 21px; margin-bottom: 0.8em; }
+.scr.port .sk { left: var(--m); right: var(--m); width: auto; top: auto; bottom: 26px; transform: none; }
+.scr.port .sk button { font-size: 21px; padding: 0.2em 0; } .scr.port .sk .more { font-size: 16px; line-height: 1.42; }
+.scr.port .pj { left: var(--m); right: var(--m); width: auto; top: auto; bottom: 34px; transform: none; }
+.scr.port .pj h2 { font-size: 46px; } .scr.port .pj .desc { font-size: 16.5px; line-height: 1.45; margin-top: 0.9em; } .scr.port .pj .kind { font-size: 17px; margin-top: 0.5em; } .scr.port .pj .stack { font-size: 15.5px; margin-top: 0.8em; } .scr.port .pj a, .scr.port .pj .status { margin-top: 0.9em; font-size: 17px; }
+.scr.port .end { top: auto; bottom: 34px; transform: none; right: var(--m); width: auto; } .scr.port .end .mail { font-size: 33px; } .scr.port .end .git { font-size: 20px; } .scr.port .end .credit { margin-top: 2.2em; font-size: 15px; }
+.scr.port .end .credit, .scr.port .hero .say { color: color-mix(in srgb, var(--ink) 90%, transparent); }

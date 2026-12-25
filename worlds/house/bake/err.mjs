@@ -1,0 +1,6 @@
+import { chromium } from "playwright-core";
+const br = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] }); const p = await br.newPage({ viewport: { width: 1600, height: 900 } });
+p.on("console", (m) => (m.type() === "error" || m.type() === "warning") && console.log(m.type(), m.text().slice(0, 2500))); p.on("pageerror", (e) => console.log("page", String(e.stack ?? e).slice(0, 1500))); p.on("requestfailed", (r) => console.log("fail", r.url()));
+p.on("response", (r) => r.status() >= 400 && console.log(r.status(), r.url()));
+await p.route("**/player/player.js", async (r) => { const q = await fetch("http://127.0.0.1:3217/player/player.js?v=" + Date.now()); r.fulfill({ status: 200, contentType: "text/javascript", body: await q.text() }); });
+const t = Date.now(); await p.goto("http://127.0.0.1:3217/play.html?world=house"); await p.waitForFunction(() => window.__play, null, { timeout: 20000 }).catch(() => console.log("no player")); await p.evaluate(() => Promise.race([window.__play?.ready(), new Promise((r) => setTimeout(r, 15000))])); console.log("ms", Date.now() - t, await p.evaluate(() => window.__play?.errors)); await br.close();

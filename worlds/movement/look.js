@@ -1,0 +1,15 @@
+// Three colourways: metal, lamps and print, each set on its own.
+export const palettes = [
+  { id: "steel", name: "Steel and blue", ground: "#0d1013", ink: "#eef1f3", accent: "#8fb0ea" },
+  { id: "brass", name: "Gilt on green", ground: "#0a1c16", ink: "#f4ecdd", accent: "#e9b983" },
+  { id: "black", name: "Blackened", ground: "#060607", ink: "#f1f1ef", accent: "#c9ccd0" },
+];
+// face, bevel, side
+export const LOOK = [
+  { metal: { plate: ["#8e949c", "#f2f4f7", "#a0a5ac"], floor: ["#4a525d", "#d9dde2", "#343a42"], base: ["#7e848c", "#eef0f3", "#767b82"], wheel: ["#e2c48c", "#fbe6b8", "#cfab6c"], steel: ["#d5d9de", "#f6f7f9", "#b9bdc3"], gold: ["#eac27c", "#ffe6b0", "#d3a558"], blue: ["#4c5f8e", "#94a6cc", "#34446c", "#0e1738"], spring: ["#48598a", "#8ea2cc", "#2c3a62", "#070b1c"], case: ["#c6cad0", "#f4f5f7", "#b3b7bd"], tape: ["#7a5f49", "#a08468", "#8d7058"], dark: ["#2a2d31", "#8c9096", "#202225"], drum: ["#1a1d22", "#4a4e55", "#101215"], ground: ["#191f26", "#07090b"], fill: "#0b0e12", cut: "#f4f6f9" }, deep: 0.45, ink: [9, 0, 0.02, 0.92], inkBack: [0.034, 0.94],
+    lamps: [[1, 0.985, 0.96], [0.86, 0.94, 1.1], [0.88, 0.95, 1.08], [1.02, 1, 0.98], [0.95, 0.98, 1.05], [0.9, 0.96, 1.06]], up: [0.05, 0.055, 0.062], down: [0.016, 0.015, 0.015], lo: [0.96, 1, 1.05], hi: [1, 1, 1], contrast: 0.22, sat: 1.02, exposure: 1 },
+  { metal: { plate: ["#cf977a", "#ffdcc2", "#cc9070"], floor: ["#1f5a45", "#9fd0b4", "#143c2e"], base: ["#b79a6e", "#ffe7bd", "#a6855a"], wheel: ["#edd08e", "#fff0c4", "#d2ab64"], steel: ["#d9d4c9", "#faf5ea", "#bcb6a8"], gold: ["#f0bb5c", "#ffe09a", "#cd9440"], blue: ["#d9d4c9", "#faf5ea", "#b5b0a5"], spring: ["#a3a5a2", "#f5f6f4", "#a9aca9"], case: ["#e2ae90", "#ffdfc6", "#cc9472"], tape: ["#2c5a48", "#4d8b72", "#2f6a54"], dark: ["#12281f", "#8c6a4c", "#0d1f18"], drum: ["#12201a", "#3f5a4c", "#0a1410"], ground: ["#12382b", "#04110c"], fill: "#0b1f18", cut: "#fff0e0" }, deep: 0.45, ink: [9, 0, 0.02, 0.92], inkBack: [0.034, 0.94],
+    lamps: [[1.04, 0.98, 0.9], [0.86, 1, 0.95], [0.8, 1, 0.92], [1.08, 0.98, 0.84], [1, 0.98, 0.92], [0.86, 1, 0.94]], up: [0.05, 0.062, 0.05], down: [0.012, 0.02, 0.015], lo: [0.96, 1.03, 0.99], hi: [1, 0.995, 0.98], contrast: 0.2, sat: 1.0, exposure: 1 },
+  { metal: { plate: ["#303136", "#eceef1", "#2e2f33"], floor: ["#191a1d", "#a9adb2", "#101113"], base: ["#2a2b2f", "#c9cdd2", "#1b1c1f"], wheel: ["#3a3c40", "#e6e8eb", "#5c5f64"], steel: ["#c9cdd2", "#ffffff", "#a4a8ad"], gold: ["#6a6d72", "#e8eaed", "#5a5d61"], blue: ["#cfd3d8", "#ffffff", "#aaaeb3"], spring: ["#8f9297", "#ffffff", "#a4a7ac"], case: ["#34353a", "#eceef1", "#404146"], tape: ["#2a2b2e", "#8c9096", "#4a4c50"], dark: ["#08080a", "#6a6d72", "#0a0a0c"], drum: ["#0c0c0e", "#3a3c40", "#08080a"], ground: ["#111214", "#030304"], fill: "#d6dadf", cut: "#f4f6f9" }, deep: 0.2, ink: [0.012, 0.9, 0.006, 1], inkBack: [0.012, 0.95],
+    lamps: [[1.35, 1.36, 1.4], [1.5, 1.55, 1.62], [1.3, 1.33, 1.38], [1.3, 1.3, 1.3], [1.4, 1.42, 1.46], [1.3, 1.33, 1.38]], up: [0.05, 0.052, 0.056], down: [0.012, 0.012, 0.013], lo: [0.98, 1, 1.02], hi: [1, 1, 1], contrast: 0.2, sat: 0.95, exposure: 1.1 },
+];

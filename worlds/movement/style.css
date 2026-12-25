@@ -1,0 +1,45 @@
+.mv{--ink:#eef1f3;--accent:#8fb0ea;--ground:#0d1013;color:var(--ink);background:var(--ground);font-family:"Albert Sans Variable",sans-serif;font-weight:380;font-size:18px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;white-space:nowrap}
+.mv p,.mv h2,.mv h3,.mv ul{margin:0;padding:0;list-style:none;font-weight:inherit}
+/* every word arrives the same way: a soft edge of light passes over it from left to right, and leaves the same way */
+.mv-t,.mv-q span{--a:0;--b:1;-webkit-mask-image:linear-gradient(100deg,transparent calc(132% - var(--b)*132% - 32%),#000 calc(132% - var(--b)*132%),#000 calc(var(--a)*132% - 32%),transparent calc(var(--a)*132%));mask-image:linear-gradient(100deg,transparent calc(132% - var(--b)*132% - 32%),#000 calc(132% - var(--b)*132%),#000 calc(var(--a)*132% - 32%),transparent calc(var(--a)*132%))}
+.mv a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.24em;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);transition:text-decoration-color .3s}
+.mv a:hover{text-decoration-color:currentColor}
+.mv a:focus-visible,.mv button:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:1px}
+.mv button:focus-visible{outline-offset:-1px;outline-width:1.5px}
+.mv .hit:focus-visible{outline-color:var(--ink)}
+.mv-q,.mv h2,.mv h3,.mv button{font-family:"Bodoni Moda Variable",serif;font-weight:400;font-optical-sizing:none;font-variation-settings:"opsz" 28}
+.mv-q{position:absolute;left:7vw;top:50%;translate:0 -50%;font-size:clamp(56px,6.9vw,132px);line-height:1.02;letter-spacing:-.018em}
+.mv-q span{display:block;width:max-content;padding:.04em .1em .14em 0;margin-bottom:-.14em}
+.mv-about{position:absolute;left:7vw;top:50%;translate:0 -50%;width:min(30vw,560px)}
+.mv-about .a{font-family:"Bodoni Moda Variable",serif;font-variation-settings:"opsz" 20;font-size:clamp(25px,2.05vw,40px);line-height:1.28;letter-spacing:-.006em;margin-bottom:1.1em;text-wrap:pretty}
+.mv-about .b{font-size:clamp(17px,1.12vw,21px);max-width:27em;margin-bottom:.85em;color:color-mix(in srgb,var(--ink) 78%,transparent);text-wrap:pretty}
+.mv-skills{position:absolute;left:7vw;top:50%;translate:0 -50%;width:min(27vw,520px)}
+.mv-skills h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mv-skills li{padding:.1em 12px;margin:0 -12px}
+.mv-skills button{appearance:none;background:none;border:0;padding:.22em 8px;margin:0 -8px;color:inherit;font-size:clamp(25px,2.05vw,40px);line-height:1.15;letter-spacing:-.008em;text-align:left;cursor:pointer;display:block;color:color-mix(in srgb,var(--ink) calc(var(--o,1)*100%),transparent)}
+.mv-skills .d{overflow:hidden;height:0}
+.mv-skills .in{padding:.35em 0 1.15em;color:color-mix(in srgb,var(--ink) calc(var(--o,1)*100%),transparent)}
+.mv-skills .l{font-size:clamp(17px,1.15vw,21px);line-height:1.45;margin-bottom:.45em;text-wrap:pretty}
+.mv-skills .i{font-size:clamp(16px,1.06vw,19px);line-height:1.5;color:color-mix(in srgb,var(--ink) calc(var(--o,1)*76%),transparent);text-wrap:pretty}.mv-skills .i span{white-space:nowrap}
+.mv-projects article{position:absolute;left:7vw;top:50%;translate:0 -50%;width:min(29vw,540px);visibility:hidden}
+.mv-projects h3{font-size:clamp(48px,4.9vw,96px);line-height:1.04;letter-spacing:-.018em;padding:.02em 0 .1em}
+.mv-projects .k{font-size:clamp(17px,1.12vw,21px);margin-bottom:1.5em}
+.mv-projects .d{font-size:clamp(18px,1.2vw,22px);line-height:1.5;margin-bottom:1em;text-wrap:pretty}
+.mv-projects .s{font-size:clamp(16px,1.02vw,19px);color:color-mix(in srgb,var(--ink) 74%,transparent);margin-bottom:1em;text-wrap:pretty}
+.mv-projects .o{font-size:clamp(17px,1.12vw,21px);padding:8px;margin:-8px}
+.mv-contact .hit{position:absolute;display:block}
+/* the words are cut in the steel; under the hand a line is drawn beneath them */
+.mv-contact .hit::after{content:"";position:absolute;left:3%;right:3%;bottom:8%;height:1.5px;background:var(--cut,#0b0e12);transform:scaleX(0);transform-origin:left;transition:transform .45s cubic-bezier(.3,0,.1,1)}
+.mv-contact .hit:hover::after{transform:none}
+/* phone */
+.mv.m .mv-q,.mv.m .mv-about,.mv.m .mv-skills,.mv.m .mv-projects article{left:24px;right:24px;width:auto;top:auto;translate:none;bottom:max(30px,env(safe-area-inset-bottom))}
+.mv.m .mv-q{font-size:62px;bottom:52px}
+.mv.m .mv-about .a{font-size:23px;line-height:1.27;margin-bottom:.8em}
+.mv.m .mv-about .b{font-size:16px;line-height:1.45;margin-bottom:.6em;max-width:none}
+.mv.m .mv-skills button{font-size:25px;padding:.2em 8px}
+.mv.m .mv-skills .l{font-size:16.5px}.mv.m .mv-skills .i{font-size:15.5px}.mv.m .mv-skills .in{padding:.2em 0 .8em}
+.mv.m .mv-projects article{bottom:auto;top:55%}
+.mv.m .mv-projects h3{font-size:46px}.mv.m .mv-projects .k{font-size:16px;margin-bottom:.9em}.mv.m .mv-projects .d{font-size:16.5px;line-height:1.46;margin-bottom:.8em}.mv.m .mv-projects .s{font-size:15px;margin-bottom:.8em}.mv.m .mv-projects .o{font-size:16.5px}
+.mv-contact .hit + .hit::after{left:17%;right:17%;bottom:38%}

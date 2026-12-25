@@ -1,0 +1,9 @@
+// Time from mount to a ready shader, in a fresh browser each time (so no shader cache). node transitions/louvre/compile.mjs louvre,ink [ms between import and mount]
+import { chromium } from "playwright-core";
+for (const id of process.argv[2].split(",")) {
+  const br = await chromium.launch({ channel: "msedge", headless: true, args: ["--use-angle=d3d11", "--ignore-gpu-blocklist", "--disable-gpu-shader-disk-cache", "--disable-features=LocalNetworkAccessChecks"] }), page = await br.newPage({ viewport: { width: 1600, height: 900 } });
+  await page.route("**/__look.html", (r) => r.fulfill({ contentType: "text/html", body: "<div id=a></div><div id=b></div><div id=o style='position:absolute;inset:0'></div>" })); await page.goto("http://127.0.0.1:3217/__look.html");
+  console.log(id, await page.evaluate(async ([id, lead]) => { const def = (await import(`/transitions/${id}/index.js`)).default; await new Promise((r) => setTimeout(r, lead)); const $ = (q) => document.getElementById(q), th = { ground: "#2c40cf", ink: "#fff", accent: "#f00" }; let worst = 0, last = performance.now(); const t0 = last;
+    const tr = def.mount($("o"), { a: $("a"), b: $("b"), themeA: th, themeB: { ...th, ground: "#cbbba5" }, width: 1600, height: 900, reduced: false }), sync = performance.now() - t0;
+    for (;;) { await new Promise(requestAnimationFrame); const n = performance.now(); worst = Math.max(worst, n - last); last = n; tr.seek(0.05, n, 0.016); const c = $("o").querySelector("canvas"); if (n - t0 > 20000 || (c && getComputedStyle(c).display !== "none" && getComputedStyle(c).visibility !== "hidden" && getComputedStyle(c).opacity !== "0")) return `mount ${sync.toFixed(0)} ms, ready ${(n - t0).toFixed(0)} ms, longest frame ${worst.toFixed(0)} ms`; } }, [id, +(process.argv[3] || 0)])); await br.close();
+}

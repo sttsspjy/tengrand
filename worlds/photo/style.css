@@ -1,0 +1,65 @@
+.w-photo { --f: 1; --x: 104px; font-family: "Albert Sans Variable", system-ui, sans-serif; color: var(--ink); background: var(--ground); font-optical-sizing: auto; font-kerning: normal; font-feature-settings: "kern", "liga", "calt"; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; hanging-punctuation: first last; }
+.w-photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.w-photo .b { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.w-photo .w { position: absolute; inset: 0; }
+.w-photo h1, .w-photo h2, .w-photo h3, .w-photo p, .w-photo ul { margin: 0; font-weight: 400; }
+.w-photo a, .w-photo button { color: inherit; font: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; margin: 0; pointer-events: auto; cursor: pointer; text-align: left; }
+.w-photo a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color .3s; }
+.w-photo a:hover { text-decoration-color: currentColor; }
+.w-photo :focus-visible { outline: 2px solid var(--ink); outline-offset: 6px; border-radius: 1px; }
+.w-photo .ln { display: block; white-space: nowrap; }
+
+.w-photo .hero { text-align: center; }
+.w-photo .hero > div { position: absolute; left: 50%; top: 30%; width: 620px; margin-left: -310px; }
+.w-photo h1 { font-size: calc(56px * var(--f)); line-height: 1; letter-spacing: -.022em; }
+.w-photo .role { font-size: max(16px, calc(20px * var(--f))); line-height: 1.4; margin-top: calc(18px * var(--f)); }
+
+.w-photo .quote p { position: absolute; left: 53.5%; top: 36%; font-size: calc(68px * var(--f)); line-height: 1.1; letter-spacing: -.026em; }
+
+.w-photo .about > div { position: absolute; left: var(--x); top: 17%; }
+.w-photo .about .first { font-size: calc(35px * var(--f)); line-height: 1.34; letter-spacing: -.012em; }
+.w-photo .about .rest { display: flex; gap: calc(48px * var(--f)); margin-top: calc(44px * var(--f)); font-size: max(16px, calc(19px * var(--f))); line-height: 1.52; }
+
+.w-photo .skills > div { position: absolute; left: var(--x); top: 11%; width: min(640px, 78vw); }
+.w-photo .skills h3 { position: absolute; left: 0; top: 0; font-size: calc(33px * var(--f)); line-height: 1.2; letter-spacing: -.014em; white-space: nowrap; will-change: transform; }
+.w-photo .skills h3 button { transition: opacity .3s; }
+.w-photo .skills .d { position: absolute; left: 0; top: 0; width: calc(680px * var(--f)); font-size: max(16px, calc(19px * var(--f))); line-height: 1.45; will-change: transform, opacity; }
+.w-photo .skills .d p + p { margin-top: calc(13px * var(--f)); color: color-mix(in srgb, var(--ink) 78%, transparent); }
+
+.w-photo .proj .w > div { position: absolute; left: var(--x); top: 35%; width: calc(470px * var(--f)); }
+.w-photo .proj.r .w > div { left: 57.5%; }
+.w-photo .proj h2 { font-size: calc(50px * var(--f)); line-height: 1.05; letter-spacing: -.022em; }
+.w-photo .proj p { font-size: max(16px, calc(19px * var(--f))); line-height: 1.52; }
+.w-photo .proj .k { margin-top: calc(10px * var(--f)); }
+.w-photo .proj .t { margin-top: calc(26px * var(--f)); }
+.w-photo .proj .s { margin-top: calc(20px * var(--f)); font-size: max(15px, calc(16.5px * var(--f))); }
+.w-photo .proj .l { margin-top: calc(20px * var(--f)); }
+
+.w-photo .contact .m { position: absolute; left: var(--x); top: 36%; }
+.w-photo .contact .e { font-size: calc(50px * var(--f)); line-height: 1.15; letter-spacing: 0; }
+.w-photo .contact .e a { text-decoration-color: transparent; }
+.w-photo .contact .e a:hover { text-decoration-color: currentColor; }
+.w-photo .contact .g { font-size: max(17px, calc(20px * var(--f))); margin-top: calc(20px * var(--f)); }
+.w-photo .contact .c { position: absolute; left: var(--x); bottom: 4.6%; font-size: 15px; line-height: 1.5; width: min(720px, 80vw); text-wrap: balance; opacity: .8; }
+
+.w-photo.tall { --x: 26px; }
+.w-photo.tall .hero > div { top: 27%; width: 340px; margin-left: -170px; }
+.w-photo.tall h1 { font-size: 44px; }
+.w-photo.tall .role { font-size: 18px; margin-top: 12px; }
+.w-photo.tall .quote p { left: var(--x); top: 14%; font-size: 41px; }
+.w-photo.tall .about > div { top: 9.5%; right: var(--x); }
+.w-photo.tall .about .first { font-size: 25px; line-height: 1.34; }
+.w-photo.tall .about .rest { display: block; font-size: 17px; line-height: 1.5; margin-top: 24px; }
+.w-photo.tall .about .rest p + p { margin-top: 14px; }
+.w-photo.tall .skills > div { top: 9%; width: auto; right: var(--x); }
+.w-photo.tall .skills h3 { font-size: 26px; }
+.w-photo.tall .skills .d { width: 100%; font-size: 17px; }
+.w-photo.tall .skills .d p + p { margin-top: 9px; }
+.w-photo.tall .proj .w > div, .w-photo.tall .proj.r .w > div { left: var(--x); right: var(--x); top: 9%; width: auto; }
+.w-photo.tall .proj h2 { font-size: 38px; }
+.w-photo.tall .proj p { font-size: 17px; line-height: 1.47; }
+.w-photo.tall .proj .t { margin-top: 16px; } .w-photo.tall .proj .s, .w-photo.tall .proj .l { margin-top: 12px; } .w-photo.tall .proj .s { font-size: 15px; }
+.w-photo.tall .contact .m { top: 15%; }
+.w-photo.tall .contact .e { font-size: 27px; }
+.w-photo.tall .contact .g { font-size: 18px; margin-top: 14px; }
+.w-photo.tall .contact .c { bottom: 3%; width: auto; right: var(--x); }

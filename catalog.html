@@ -1,0 +1,9 @@
+<!doctype html><link rel="icon" href="data:," /><script type="module">
+import { loadWorld, loadTransition, worldIds, transitionIds } from "./player/player.js";
+const pick = (o, ks) => Object.fromEntries(ks.map((k) => [k, o[k]]));
+const worlds = [], bad = [];
+for (const id of worldIds) try { const w = await loadWorld(id); worlds.push({ ...pick(w, ["id", "name", "line", "pack", "palettes"]), scenes: w.scenes.map((s) => pick(s, ["id", "role", "name", "len", "hold", "still"])) }); } catch (e) { bad.push(id + ": " + e); }
+const transitions = [];
+for (const id of transitionIds) try { transitions.push(pick(await loadTransition(id), ["id", "name", "line", "len"])); } catch (e) { bad.push(id + ": " + e); }
+window.__catalog = { worlds, transitions, bad };
+</script>

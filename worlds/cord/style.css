@@ -1,0 +1,66 @@
+.cord{font-family:"Wix Madefor Display Variable","Pretendard Variable",sans-serif;font-weight:400;font-size:18px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;--m:clamp(28px,4.6vw,88px)}
+.cord canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cord .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cord section{position:absolute;inset:0;pointer-events:none}
+.cord h1,.cord h2,.cord h3,.cord p,.cord blockquote,.cord ul{margin:0;padding:0;font-weight:inherit}
+.cord .t{text-wrap:pretty}
+.cord .ln-mask{padding:0 .08em .16em;margin:0 -.08em -.16em}
+.cord a,.cord button{color:inherit;pointer-events:auto}
+.cord a{text-decoration-thickness:1px;text-underline-offset:.22em;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);transition:text-decoration-color .25s}
+.cord a:hover{text-decoration-color:currentColor}
+.cord a:focus-visible,.cord button:focus-visible{outline:2px solid currentColor;outline-offset:5px;border-radius:3px}
+
+.cord .hero .role{position:absolute;left:var(--m);bottom:calc(var(--m)*.95);font-size:clamp(26px,2.3vw,44px);line-height:1.15;font-weight:500;letter-spacing:-.018em}
+.cord .hero .state{position:absolute;left:62.5%;bottom:var(--m);width:30.5%;font-size:clamp(17px,1.22vw,23px);line-height:1.45}
+
+.cord .quote blockquote{position:absolute;left:var(--m);top:calc(var(--m)*.82);font-size:clamp(44px,6.1vw,118px);line-height:1.02;font-weight:500;letter-spacing:-.036em;max-width:8.6em}
+
+.cord .about .big{position:absolute;left:var(--m);width:54%;bottom:calc(var(--m) + 7.6em*.62);font-size:clamp(24px,2.12vw,40px);line-height:1.3;font-weight:500;letter-spacing:-.016em}
+.cord .about .two{position:absolute;left:var(--m);width:54%;bottom:calc(var(--m) - .3em);height:4.5em;display:grid;grid-template-columns:1fr 1fr;gap:3vw;font-size:clamp(16px,1.12vw,21px);line-height:1.5}
+
+.cord .skills ul{position:absolute;left:var(--m);top:50%;transform:translateY(-50%);width:46%;list-style:none}
+.cord .skills button{display:block;overflow:clip;background:none;border:0;margin:0;padding:.16em 0 .2em;font:inherit;font-size:clamp(25px,2.3vw,44px);line-height:1.14;font-weight:500;letter-spacing:-.02em;text-align:left;cursor:pointer}
+.cord .skills button span{display:block}
+.cord .skills .more{overflow:hidden}
+.cord .skills .in{padding:.35em 0 1.5em;width:max-content;max-width:min(35em,44vw);text-wrap:balance;font-size:clamp(17px,1.16vw,22px);line-height:1.5}
+.cord .skills .items{margin-top:.55em}
+
+.cord .projects article{position:absolute;left:var(--m)}
+.cord .projects h3{font-size:clamp(48px,5.6vw,108px);line-height:1;font-weight:500;letter-spacing:-.036em}
+.cord .projects .desc{font-size:clamp(17px,1.32vw,25px);line-height:1.45;margin-top:1.15em;text-wrap:pretty}
+.cord .projects .meta{font-size:clamp(16px,1.08vw,20px);line-height:1.5;margin-top:1.3em}
+.cord .one{white-space:nowrap}
+.cord .projects .ln1{overflow:clip}
+.cord:not(.tall) .projects .mirae{top:calc(var(--m)*.95);width:36%}
+.cord:not(.tall) .projects .home{left:62%;bottom:calc(var(--m)*.95);width:30%}
+.cord:not(.tall) .projects .flowstate{left:var(--m);right:var(--m);bottom:var(--m);display:grid;grid-template-columns:29% 40% 1fr;column-gap:3vw;align-items:start}
+.cord:not(.tall) .projects .flowstate :is(.desc,.meta){margin-top:.2em}
+.cord:not(.tall) .projects .meridian{top:calc(var(--m)*.95);width:37%}
+
+.cord .contact .mail{position:absolute;left:var(--m);bottom:calc(var(--m)*.95 + 2.9vw);font-size:clamp(26px,4.4vw,88px);line-height:1.2;font-weight:500;letter-spacing:-.032em}
+.cord .contact .git{position:absolute;left:var(--m);bottom:calc(var(--m)*.86);font-size:clamp(18px,1.6vw,31px);line-height:1.35}
+.cord .contact p{overflow:clip;overflow-clip-margin:.1em}
+.cord .contact a{text-decoration:none}
+.cord .t1{display:inline-block;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.18em;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);transition:text-decoration-color .25s}
+.cord a:is(:hover,:focus-visible) .t1{text-decoration-color:currentColor}
+
+/* upright windows: --k is 1% of the width of a 390 x 844 phone, larger on tablets */
+.cord.tall{--k:min(1vw,.462vh);--m:max(24px,calc(var(--k)*7.2));--body:max(15px,calc(var(--k)*4.1));font-size:var(--body)}
+.cord.tall .hero .role{bottom:calc(var(--m) + var(--body)*7.4);font-size:max(25px,calc(var(--k)*7.2))}
+.cord.tall .hero .state{left:var(--m);width:auto;right:var(--m);max-width:24em;bottom:var(--m);font-size:max(16px,calc(var(--k)*4.36));line-height:1.45}
+.cord.tall .quote blockquote{font-size:calc(var(--k)*11.8);top:calc(var(--m)*1.28);right:var(--m)}
+.cord.tall .about{display:flex;flex-direction:column;justify-content:flex-end;padding:0 calc(50vw - 12.5vh + var(--k)*3.8) calc(var(--m)*1.07) var(--m)}
+.cord.tall .about .big,.cord.tall .about .two{position:static;width:auto;height:auto}
+.cord.tall .about .big{font-size:max(18px,calc(var(--k)*5.4));line-height:1.32}
+.cord.tall .about .two{display:block;font-size:var(--body);line-height:1.45;margin-top:1.25em}
+.cord.tall .about .two p+p{margin-top:.85em}
+.cord.tall .skills ul{width:auto;right:var(--m);top:47%;transform:none}
+.cord.tall .skills button{font-size:max(21px,calc(var(--k)*6.4));padding:.1em 0 .16em}
+.cord.tall .skills .in{width:auto;max-width:none;font-size:var(--body);line-height:1.45;padding:.3em 0 .9em}
+.cord.tall .projects article{display:block;top:56vh;right:var(--m);max-width:calc(var(--k)*88)}
+.cord.tall .projects .mirae{top:min(56vh,calc(100vh - 20.6em))}
+.cord.tall .projects h3{font-size:calc(var(--k)*11.8)}
+.cord.tall .projects .desc{font-size:max(15px,calc(var(--k)*4.36));margin-top:.7em}
+.cord.tall .projects .meta{font-size:var(--body);margin-top:.75em}
+.cord.tall .contact .mail{font-size:calc(var(--k)*7.95);bottom:calc(var(--m) + 1.25em)}
+.cord.tall .contact .git{font-size:max(18px,calc(var(--k)*5.1))}

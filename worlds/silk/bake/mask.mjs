@@ -1,0 +1,16 @@
+// node mask.mjs <out dir> : draws the name as 8-bit masks (PGM) for the letter blocks. 2.5 mm per pixel.
+// The relief is cut from Mona Sans (OFL). Every letter is set on its own, so the open ones (G, J) can be cut wider and the gaps between the ink are even.
+import { createRequire } from "node:module"; import fs from "node:fs"; const root = new URL("../../../", import.meta.url).pathname.replace(/^\/(?=[A-Z]:)/, ""), require = createRequire(import.meta.url);
+const { chromium } = require("playwright-core"); const font = fs.readFileSync(root + "node_modules/@fontsource-variable/mona-sans/files/mona-sans-latin-wdth-normal.woff2").toString("base64");
+const br = await chromium.launch({ channel: "msedge", headless: true }); const p = await br.newPage();
+await p.setContent(`<style>@font-face{font-family:W;src:url(data:font/woff2;base64,${font});font-weight:200 900;font-stretch:75% 125%}</style><canvas id=c style="font-family:W"></canvas>`);
+const out = await p.evaluate(async () => { await document.fonts.load("700 100px W"); const mm = .0025, res = { info: [] }, ST = { 75: "condensed", 87: "semi-condensed", 100: "normal", 112: "semi-expanded" };
+  // [text, width in metres, middle height, stretch, own stretch per letter, gap in ems, weight]
+  const jobs = { wide: { w: 9, h: 2.4, lines: [["JAEYOUNG", 7.30, 1.2, 75, { G: 87, J: 87 }, .16, 620]] }, tall: { w: 2.9, h: 2.8, lines: [["JAE", 1.93, 1.86, 100, { J: 112 }, .15, 620], ["YOUNG", 1.93, .72, 75, { G: 87 }, .15, 620]] } };
+  for (const k in jobs) { const j = jobs[k], W = Math.round(j.w / mm), H = Math.round(j.h / mm), c = document.getElementById("c"); c.width = W; c.height = H; const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.fillStyle = "#fff";
+    for (const [t, w, cy, st, own, gap, wt] of j.lines) { const run = (s, x0, yb, go) => { let x = x0; [...t].forEach((ch, i) => { g.font = `${wt} ${s}px W`; g.fontStretch = ST[own[ch] ?? st]; const q = g.measureText(ch); if (i) x += s * gap * (/[AY]/.test(ch) || /[AY]/.test(t[i - 1]) ? .62 : 1); if (go) { g.fillText(ch, x + q.actualBoundingBoxLeft, yb); if (ch === "G") { const c = g.measureText("E").actualBoundingBoxAscent, w = q.actualBoundingBoxRight + q.actualBoundingBoxLeft; g.fillStyle = "#000"; g.fillRect(x + w * .58, yb - c * .79, w * .6, c * (.79 - .545)); g.fillStyle = "#fff"; } } // the upper arm of the G is cut a little shorter, or the cloth closes its opening
+        x += q.actualBoundingBoxRight + q.actualBoundingBoxLeft; }); return x - x0; };
+      const s = 300 * w / mm / run(300, 0, 0, false); g.font = `${wt} ${s}px W`; g.fontStretch = ST[st]; const cap = g.measureText("E").actualBoundingBoxAscent; run(s, (W - w / mm) / 2, H - cy / mm + cap / 2, true); res.info.push([k, t, "cap " + (cap * mm).toFixed(3)]); }
+    const d = g.getImageData(0, 0, W, H).data, a = new Array(W * H); for (let i = 0; i < W * H; i++) a[i] = d[i * 4]; res[k] = { W, H, a }; } return res; });
+console.log(out.info.join("\n")); for (const k of ["wide", "tall"]) { const o = out[k]; fs.writeFileSync(process.argv[2] + `/${k}.pgm`, Buffer.concat([Buffer.from(`P5\n${o.W} ${o.H}\n255\n`), Buffer.from(o.a)])); }
+await br.close();
