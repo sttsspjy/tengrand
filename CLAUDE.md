@@ -26,9 +26,9 @@ content/profile.ts    # ALL portfolio copy. Edit text only here.
 site/story.js         # order of scenes and joins, how long each one is and how fast it may play
 site/engine.js        # scroll position in, one scene or one join out; sets everything up ahead of time
 site/power.js         # measures the graphics chip; the result picks strong, middle or weak settings
-site/crowd            # opening, about, projects (people on a square); flight.js is the camera path through the Meridian blocks
+site/crowd            # opening, about, projects (people on a square); flight.js is the camera path through the Meridian blocks, over the tallest one and down into its shadow
 site/pins             # quote (pin screen)
-site/paper            # skills (pop-up book); figures.js holds the small paper models on the rings
+site/paper            # skills (pop-up book; the camera goes round it, the table changes its blue per skill); figures.js holds the small paper models on the rings
 site/cord             # contact (cord and tin can)
 site/joins            # turntable, silk, fold, shutter, dusk: the moves between scenes
 site/media            # pictures and data the scenes load
@@ -55,7 +55,7 @@ A scene module exports `{ theme, mount(el, { width, height, reduced, quality, br
 Target: an office PC with built-in graphics at 1920x1080 stays near 60 fps, and no frame during a scroll takes longer than about 50 ms.
 - Nothing is built while scrolling. A spinner covers the page until all scenes and joins are set up and drawn once unseen (9 s at most); heavy preparation runs in workers or in slices with `breathe()`.
 - The picture never jumps with the wheel: `follow()` in `site/engine.js` moves it after the page with a soft start and stop and the top speeds from `site/story.js`.
-- During a join only the join draws. Scenes stand still unless `quality.strong`.
+- During a join only the join draws. Scenes stand still unless `quality.strong`. The last join is the exception: the first scene flies on during its first half and the next one during its second (`on` and `from` in `site/story.js`), never both at once.
 - Scenes that can rest do (paper, cord): they draw only when something moved, and keep their picture (`preserveDrawingBuffer`).
 - Weak machines get fewer samples and a slightly smaller picture, never a different design.
 - No React state per scroll frame. Loops pause when the tab is hidden. DPR 2 at most.

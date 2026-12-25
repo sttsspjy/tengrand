@@ -1,4 +1,4 @@
-// All light in this world: one large warm window up and to the left, a pale room, and the ground's own colour bounced back.
+// All light in this world: a low warm sun from the right, a dim room, and the ground's own colour bounced back.
 export const COMMON = /* glsl */`
 precision highp float; precision highp sampler2D;
 uniform sampler2D uPath; uniform float uRings, uS0, uDs, uLay;
@@ -41,7 +41,7 @@ uniform sampler2D uOver; uniform vec4 uOverBox;                 // centre xy, 1/
 vec4 over(vec3 p){ return texture2D(uOver, (p.xy - uOverBox.xy)*uOverBox.zw + .5); }`;
 
 export const OUT = /* glsl */`
-uniform vec2 uRes; uniform vec4 uGrade, uEdge; 
+uniform vec2 uRes;
 vec3 finish(vec3 c){
   vec2 q = gl_FragCoord.xy / uRes;
   c = max(c, 0.); c = c / (1. + max(c - .82, 0.)*.55);           // soft shoulder, colours below it stay exact
@@ -49,17 +49,16 @@ vec3 finish(vec3 c){
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), m = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 37.7, vec2(.00583715, .06711056))));
   return c + (n + m - 1.) / 255.;
 }
-// One tall window, up and to the left. Its light lies on the table and ends in one soft slanted edge; past it only the room is left,
-// a little cooler. uEdge: direction of the edge's normal, its distance from the middle of the picture, its softness.
-// uGrade: level in the light, level at the far corner, how much of the window reaches the shaded side. x of the result: window, yzw: room.
-float window(){ vec2 q = gl_FragCoord.xy/uRes; vec2 p = (q - .5)*vec2(min(uRes.x/uRes.y, 1.7778), 1.); float along = dot(p, vec2(-uEdge.y, uEdge.x)), soft = uEdge.w*(1. + .55*along);
-  float e = (dot(p, uEdge.xy) - uEdge.z)/max(soft, .02); return 1. - smoothstep(-.5, .5, e)*(1. - .06*exp(-e*e)); }
-vec3 pool(out vec3 room){
-  vec2 q = gl_FragCoord.xy / uRes; float asp = uRes.x / uRes.y; vec2 p = (q - .5)*vec2(asp, 1.);
-  float far = smoothstep(.0, 1.25, distance(p*vec2(.8, .9), vec2(-.42, .28))), k = mix(uGrade.x, uGrade.y, far), w = window();
-  room = k*mix(vec3(.93, 1., 1.07), vec3(1.), w)*mix(.94, 1., w);
-  return k*mix(uGrade.z*vec3(.95, 1., 1.05), vec3(1.022, 1., .968), w); }
-vec3 pool(){ vec3 r; vec3 k = pool(r); return mix(r, k, .68); }`;
+// A low sun through one tall opening. The light lies across the table as a slab, and whatever stands in it is lit by the same slab.
+// uSlab: middle of the slab across the light, half its width, softness of its edge, how much of the sun is up. uRoom: level where the sun does not reach, near and far.
+uniform vec4 uSlab; uniform vec3 uRoom; uniform vec2 uMid;
+vec3 pool(vec3 P, out vec3 room){
+  vec2 q = P.xy - uL.xy/uL.z*P.z - uMid, l = normalize(uL.xy); float across = dot(q, vec2(-l.y, l.x)), along = dot(q, l), soft = uSlab.z*(1. + max(-along, 0.)*.012);
+  float d = abs(across - uSlab.x) - uSlab.y, w = 1. - smoothstep(-soft, soft, d); w *= uSlab.w;
+  float far = smoothstep(10., 95., length(P.xy - uMid));
+  room = mix(uRoom.x, uRoom.y, far)*mix(vec3(.90, .98, 1.10), vec3(1.), w);
+  return vec3(1.02, 1., .97)*w*mix(1., .84, far); }
+vec3 pool(vec3 P){ vec3 r; vec3 k = pool(P, r); return r + k*.8; }`;
 
 export const cordVert = COMMON + TUBE + /* glsl */`
 varying vec3 vP, vN, vT, vO; varying vec4 vSt;
@@ -89,7 +88,7 @@ void main(){
   if (vP.x > uCan.x) { vec2 q = vP.yz - uCan.yz; if (dot(q, q) < 121.) ao *= mix(.3, .9, clamp((vP.x - uCan.x)/uCan.w, 0., 1.)); }
   vec3 up = mix(uGround*.62, uSky, .5 + .5*N.z);
   vec3 aoc = pow(vec3(ao), 1.18 - .75*alb/(max(max(alb.r, alb.g), alb.b) + .05)*.55);   // light bounced inside the fibres keeps the colour in the dark
-  vec3 room, key = pool(room);
+  vec3 room, key = pool(vP, room);
   vec3 c = alb * (uKey*wrap*sh*mix(.45, 1., valley)*key*1.22 + up*aoc*mix(vec3(.75), vec3(1.), room));
   // fine fibres catch light at the edge and along the highlight
   float fr = pow(1. - max(dot(N, V), 0.), 2.6);
@@ -119,7 +118,7 @@ void main(){
   float n = ign(gl_FragCoord.xy); vec4 ov = over(vP);
   float ao = 1. - .60*pow(clamp(ov.z, 0., 1.), .82);
   float sh = keyLight(vP, vec3(0., 0., .02), TAU*n);
-  vec3 room, key = pool(room); float nl = max(dot(N, uL), 0.)/uL.z;
+  vec3 room, key = pool(vP, room); float nl = max(dot(N, uL), 0.)/uL.z;
   vec3 alb = uGround*fibre;
   vec3 stain = mix(vec3(1.), .35 + uCord*1.5, .34*smoothstep(0., .5, ov.z));     // colour thrown onto the ground beside the cord
   vec3 c = alb*(key*uKey*.70*nl*sh + room*(uSky*.33*(.8 + .2*nl)*ao*stain + (1. - sh)*uCord*.018*ao));
@@ -129,7 +128,7 @@ void main(){
 // Loose fibres. Each one belongs to a fixed place on the cord, found again in whatever stretch is on screen.
 export const hairVert = COMMON + OVER + /* glsl */`
 uniform sampler2D uSh; uniform mat4 uShM; uniform vec4 uShP; uniform vec2 uRes;
-attribute vec2 aH; uniform float uN0, uPer, uLen, uPx; varying float vA; varying vec3 vC; uniform vec3 uTint;
+attribute vec2 aH; uniform float uN0, uPer, uLen, uPx; varying float vA; varying vec3 vC, vP; uniform vec3 uTint;
 float h1(float n){ return fract(sin(n*12.9898)*43758.5453); }
 void main(){
   float n = float(gl_InstanceID) + uN0; float r1 = h1(mod(n, 9973.)), r2 = h1(mod(n, 9973.) + 1.7), r3 = h1(mod(n, 9973.) + 5.1), r4 = h1(mod(n, 9973.) + 9.3);
@@ -139,7 +138,7 @@ void main(){
   vec3 c = mix(c0.xyz, c1.xyz, clamp(fi - float(i), 0., 1.)), T = normalize(c1.xyz - c0.xyz), O = normalize(o.xyz - T*dot(o.xyz, T)), E = cross(T, O);
   float al = (r1*2. - 1.)*2.3 + t*(r3 - .5)*1.3; vec3 N = cos(al)*O + sin(al)*E;
   float lift = A*fract(o.w)*1.6667*(.98 + len*(.55*t*(1.4 - t*(.2 + r4)))*mix(.25, 1., r2*r2));
-  vec3 P = c + N*lift; P.z = max(P.z, .03);
+  vec3 P = c + N*lift; P.z = max(P.z, .03); vP = P;
   vec4 q = projectionMatrix*viewMatrix*vec4(P, 1.), q2 = projectionMatrix*viewMatrix*vec4(P + T*dir*.2 + N*.1*(1. - t), 1.);
   vec2 d = normalize((q2.xy/q2.w - q.xy/q.w)*uRes + 1e-5), nrm = vec2(-d.y, d.x);
   float px = uPx/q.w, w = max(px*.035, 1.0);                       // px = pixels per unit here
@@ -151,4 +150,4 @@ void main(){
   float lit = max(dot(N, uL)*.6 + .55, .12);
   vC = mix(uCord*uTint, vec3(1.), .07)*(uKey*lit*1.15*sh + uSky*.4*(1. - .8*occ));
 }`;
-export const hairFrag = COMMON + OUT + /* glsl */`varying float vA; varying vec3 vC; void main(){ if (vA < .004) discard; gl_FragColor = vec4(finish(vC*pool()), vA*.8); }`;
+export const hairFrag = COMMON + OUT + /* glsl */`varying float vA; varying vec3 vC, vP; void main(){ if (vA < .004) discard; gl_FragColor = vec4(finish(vC*pool(vP)), vA*.8); }`;

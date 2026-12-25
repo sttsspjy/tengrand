@@ -25,10 +25,10 @@ varying vec3 vP, vN; uniform vec4 uCanP; uniform sampler2D uPaper;
 float box(float v, float a, float b, float s){ return smoothstep(a - s, a + s, v)*(1. - smoothstep(b - s, b + s, v)); }
 // The room as the metal sees it: one tall window in two panes, a grey wall, a dark band where wall meets table, the table below. s = blur.
 vec3 room(vec3 d, float s){
-  vec3 lx = normalize(cross(uL, vec3(0., 0., 1.))), ly = cross(lx, uL); float a = dot(d, lx), b = dot(d, ly), f = step(0., dot(d, uL)), side = dot(d.xy, uL.xy)/length(uL.xy);
-  vec3 c = mix(vec3(.085, .09, .10), vec3(.36, .37, .385), smoothstep(-.75, .95, side)*smoothstep(-.1, .7, d.z) + .12*d.z);
+  vec3 lx = normalize(cross(uL, vec3(0., 0., 1.))), ly = cross(lx, uL); float a = dot(d, lx), b = dot(d, ly), f = smoothstep(-.05, .35 + s, dot(d, uL)), side = dot(d.xy, uL.xy)/length(uL.xy);
+  vec3 c = mix(vec3(.035, .040, .050), vec3(.24, .25, .27), smoothstep(-.75, .95, side)*smoothstep(-.1, .7, d.z) + .12*d.z);
   float pane = box(a, -.40, -.035, .035 + s*.8) + box(a, .035, .40, .035 + s*.8);
-  c += f*pane*box(b, -.44, .36, .04 + s)*1.25*uKey;
+  c += f*pane*box(b, -.44, .66, .05 + s)*1.7*uKey*uSlab.w;
   c += box(dot(d, -lx), .80, .97, .05 + s)*box(d.z, .12, .75, .1)*.16;                    // a pale door far to the side
   vec3 low = uGround*mix(.30, .80, smoothstep(-.5, .8, side))*(.55 + .45*smoothstep(-.05, -.7, d.z)) + .012;
   float w = .05 + s*.5; c *= mix(.30, 1., smoothstep(.0, .34, d.z));
@@ -47,11 +47,11 @@ void main(){
   vec3 Rf = reflect(-V, n); float s = clamp(.07 + .10*dull + .16*seam, .03, .4), fr = pow(1. - max(dot(n, V), 0.), 5.);
   vec3 tin = mix(vec3(.80, .785, .755), vec3(1.), fr*.7)*(1. + dull*.16 + br*.10)*mix(1., .74, seam);
   float sh = keyLight(vP, n, TAU*ign(gl_FragCoord.xy)), nl = max(dot(n, uL), 0.);
-  vec3 c = tin*room(Rf, s)*mix(.62, 1., sh) + tin*uKey*nl*sh*.10; float ao = 1.;
-  if (inside) { float k = mix(.05, 1., pow(depth, 1.7)); c = tin*mix(room(Rf, .25)*.6, room(n, .5)*.5, .4)*k + tin*uKey*nl*sh*.55*mix(.55, 1., depth); c += uCord*tin*.055*exp(-pow((q.x - 9.)/6., 2.))*smoothstep(11.5, 2., length(q.yz)*.35); }
+  vec3 c = tin*room(Rf, s)*mix(.62, 1., sh) + tin*uKey*nl*sh*.26*uSlab.w; float ao = 1.;
+  if (inside) { float k = mix(.05, 1., pow(depth, 1.7)); c = tin*mix(room(Rf, .25)*.6, room(n, .5)*.5, .4)*k + tin*uKey*nl*sh*.80*uSlab.w*mix(.55, 1., depth); c += uCord*tin*.055*exp(-pow((q.x - 9.)/6., 2.))*smoothstep(11.5, 2., length(q.yz)*.35); }
   else { ao = mix(.30, 1., smoothstep(0., 6., vP.z + max(n.z, 0.)*6.)); c += uCord*tin*.10*max(-n.z, 0.)*exp(-q.x*.25); }
   if (q.x < 1.5 && !inside) c += uCord*tin*.5*exp(-max(r - 1., 0.)*.55);
-  gl_FragColor = vec4(finish(c*ao*pool()), 1.); }` });
+  gl_FragColor = vec4(finish(c*ao*pool(vP)), 1.); }` });
   const simple = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `varying float vZ; void main(){ vZ = position.z; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`, fragmentShader: `varying float vZ; void main(){ float near = exp(-max(vZ - 2., 0.)*.42); gl_FragColor = vec4(1., vZ, near, 1.); }` });
   const add3 = (m, s) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; s.add(x); return x; }; const all = [add3(mat, E.scene), add3(simple, E.shScene), add3(simple, E.ovScene)]; all[0].renderOrder = -2;
   return { show: (v) => all.forEach((m) => (m.visible = v)), dispose() { g.dispose(); mat.dispose(); simple.dispose(); } };

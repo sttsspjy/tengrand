@@ -1,7 +1,7 @@
 // Runs the page: scroll position in, one scene or one join out. Every scene is set up ahead of time and kept; nothing is built while scrolling.
 import Lenis from "lenis";
 import { SCENES, SEGMENTS, TOTAL, timeAt, topAt } from "./story.js";
-import { breathe, clamp } from "./util.js";
+import { breathe, clamp, lerp } from "./util.js";
 import { Overlay, dissolve } from "./joins/kit.js";
 import { measure } from "./power.js";
 
@@ -80,10 +80,11 @@ export async function start({ stage, spacer, reduced, onFirst }) {
       for (const L of Object.values(layers)) show(L, L === A || L === B);
       if (move?.seg !== seg) {
         endMove(); const J = joins[seg.id], args = { a: A.el, b: B.el, themeA: themeOf(seg.k), themeB: themeOf(seg.k + 1), W, H };
-        A.inst.again?.(); B.inst.again?.(); draw(A, t < 0.5 ? seg.ua : seg.on ?? seg.ua, dt); draw(B, seg.ub, dt); // both stand still from here, so the join has the machine to itself
+        A.inst.again?.(); B.inst.again?.(); draw(A, t < 0.5 ? seg.ua : seg.on ?? seg.ua, dt); draw(B, seg.from && !reduced ? lerp(seg.from, seg.ub, clamp(t * 2 - 1)) : seg.ub, dt); // both stand still from here, so the join has the machine to itself
         if (J?.ready) overlay.resize(W, H, quality.weak ? J.def.lean ?? 1 : 1);
         move = { seg, run: J?.ready ? J.def.start(args) : dissolve(args), live: quality.strong && !reduced };
-      } else if (seg.on && !reduced && t < 0.5) draw(A, seg.ua + (seg.on - seg.ua) * t * 2, dt);
+      } else if (seg.on && !reduced && t < 0.5) draw(A, lerp(seg.ua, seg.on, t * 2), dt);
+      else if (seg.from && !reduced) draw(B, lerp(seg.from, seg.ub, t * 2 - 1), dt);
       else if (move.live) { const see = move.run.sees?.(t) ?? [1, 1]; if (see[0]) draw(A, seg.on ?? seg.ua, dt); if (see[1]) draw(B, seg.ub, dt); }
       try { move.run.seek(t, now); } catch (e) { fail(e); }
       if (!first && ++shown > 3) { first = true; covered = false; onFirst?.(); }
@@ -106,7 +107,7 @@ export async function start({ stage, spacer, reduced, onFirst }) {
   if (!Object.values(layers).some((L) => L.inst)) throw new Error("No scene could start");
   const all = mountAll(); await Promise.race([all, new Promise((go) => setTimeout(go, LONGEST))]); // on a very slow line the first scene does not wait for the rest
   pos = scrollPos(); last = performance.now(); requestAnimationFrame(frame);
-  const goto = (id) => { const s = SEGMENTS.find((q) => q.id === id); if (!s) return; const y = (s.a + Math.min(0.35, (s.b - s.a) * 0.3)) * H; if (lenis) { jump = performance.now() + 1500; lenis.scrollTo(id === "hero" ? 0 : y, { duration: 1.4 }); } else scrollTo(0, y); };
+  const goto = (id) => { const s = SEGMENTS.find((q) => q.id === id); if (!s) return; const y = (id === "contact" ? s.b : s.a + Math.min(0.35, (s.b - s.a) * 0.3)) * H; if (lenis) { jump = performance.now() + 1500; lenis.scrollTo(id === "hero" ? 0 : y, { duration: 1.4 }); } else scrollTo(0, y); };
   return {
     goto, errors, quality, segs: SEGMENTS, total: TOTAL, layers,
     force: (p) => (forced = p), pos: () => pos,

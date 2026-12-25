@@ -10,7 +10,7 @@ import { materials } from "./gl.js";
 import { Paving } from "./tiles.js";
 import { prepare } from "./offload.js";
 import { plinth, roundShape } from "./things.js";
-import { flight } from "./flight.js";
+import { flight, END } from "./flight.js";
 
 const CONCRETE = new URL("../media/concrete.jpg", import.meta.url).href, CONCRETE_H = new URL("../media/concrete-height.jpg", import.meta.url).href;
 const theme = { ground: "#cbbba5", ink: "#231c17", accent: "#c4321c" };
@@ -23,7 +23,7 @@ const HOUR = [[0.6, 0.94, 1.05, 1.27, 1.0, 1.0, 1.0, 1.02, 0], [1.5, 0.96, 1.03,
 // buildings outside the frame: which way the edge of the shadow faces, and how far it has come (metres from the middle of that place)
 const ROOF = [{ at: "hero", from: -1, n: [0.42, 0.907], h: [[0, -38], [0.6, -38]] }, { from: 2 }, { at: "mirae", from: 4.0, n: [-0.30, 0.954], h: [[3.92, -140], [4.0, -80], [4.085, -34], [4.27, -32], [4.34, -90]] }, { at: "home", from: 4.31, n: [0.52, 0.854], h: [[4.31, -70], [4.36, -38], [4.5, -36], [4.56, -70]] }, { from: 4.54 }];
 // settled windows on the story line, and when each text comes and goes
-const LAND = 5.3, FINE = 4; // where the flight ends; how much finer its lane is
+const LAND = 5.3, FINE = 4; // where the flight comes out between the blocks; how much finer its lane is
 const U = { hero: [0, 0.55], about: [2.32, 2.8], mirae: [4.085, 4.27], home: [4.36, 4.5], flow: [4.585, 4.71], meridian: [4.812, 4.935] };
 const WIN = { hero: [-1, -0.9, 0.55, 0.72], about: [2.2, 2.32, 2.8, 2.9], mirae: [4.055, 4.085, 4.27, 4.29], home: [4.34, 4.365, 4.5, 4.52], flow: [4.565, 4.59, 4.71, 4.728], meridian: [4.79, 4.815, 4.935, 4.955] };
 
@@ -72,16 +72,16 @@ export default {
       const q = far ? [] : zones.filter((s) => !s.coat && s.w.id === k.name); for (let i = 0; i < 2; i++) q[i] ? u.uQuiet.value[i].set(q[i].cx, q[i].cy, q[i].a, q[i].b) : u.uQuiet.value[i].set(-9, -9, 1, 1);
     } });
     // finer stones for the lane the camera flies along
-    const UL = { ...UN }, lane = new Paving(renderer, UL, { density: density() * FINE, layers: 96, tune: (x, z, u) => paving.tune(x, z, u) });
+    const UL = { ...UN }, lane = new Paving(renderer, UL, { density: density() * FINE, layers: 240, tune: (x, z, u) => paving.tune(x, z, u) });
     const M = materials(UN, { find: weak ? 5 : 9, soft: weak ? 8 : 14 });
     const main = new THREE.Scene(), deep = new THREE.Scene(), den = new THREE.Scene(); for (const s of [main, deep, den]) s.matrixWorldAutoUpdate = false;
     const add = (scene, geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; scene.add(m); return m; };
 
     // ---- people: six figures, each drawn once per pass
     const F = 12, sets = fig.people.map((g, q) => {
-      const cap = q === 5 ? 1 : N, data = new Float32Array(cap * F), ib = new THREE.InstancedInterleavedBuffer(data, F).setUsage(THREE.DynamicDrawUsage);
-      const inst = (p) => { const b = new THREE.InstancedBufferGeometry(); for (const n of ["position", "normal", "aPSA"]) b.setAttribute(n, new THREE.BufferAttribute(p[n], 3)); b.setIndex(new THREE.BufferAttribute(p.index, 1)); ["iA", "iB", "iC"].forEach((n, i) => b.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4))); b.instanceCount = 0; return b; };
-      const hi = inst(g.hi), lo = inst(g.lo); add(main, hi, M.body, 1); add(deep, lo, M.depth, 0); return { data, ib, hi, lo, n: 0 };
+      const cap = q === 5 ? 1 : N, buffer = (n) => new THREE.InstancedInterleavedBuffer(new Float32Array(n * F), F).setUsage(THREE.DynamicDrawUsage), ib = buffer(cap), fb = buffer(cap);
+      const inst = (p, ib) => { const b = new THREE.InstancedBufferGeometry(); for (const n of ["position", "normal", "aPSA"]) b.setAttribute(n, new THREE.BufferAttribute(p[n], 3)); b.setIndex(new THREE.BufferAttribute(p.index, 1)); ["iA", "iB", "iC"].forEach((n, i) => b.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4))); b.instanceCount = 0; return b; };
+      const hi = inst(g.hi, ib), lo = inst(g.lo, ib), far = inst(g.lo, fb); add(main, hi, M.body, 1); add(main, far, M.body, 1); add(deep, lo, M.depth, 0); return { ib, fb, hi, lo, far, n: 0, m: 0 }; // far: people a long way off, plainer and without a shadow
     });
     const dotPos = new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage), dotGeo = new THREE.BufferGeometry().setAttribute("position", dotPos), dots = new THREE.Points(dotGeo, M.density); dots.frustumCulled = false; den.add(dots);
     const like = (m) => new THREE.ShaderMaterial({ uniforms: m.uniforms, defines: m.defines, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader });
@@ -129,11 +129,12 @@ export default {
     // ---- the flight at the end: which stones it needs, and how far along it is
     let fly = null; const last = () => keys[keys.length - 1];
     function route() {
-      const k = last(); fly = flight(k, aspect, k.cam.V * (1.012 - 0.024)); lane.reset(density() * FINE); const F = fly, s = paving.span, r = Math.min(85, 9 * s);
+      const k = last(); fly = flight(k, aspect, k.cam.V * (1.012 - 0.024), sunFrom(LAND, v3())); lane.reset(density() * FINE); const F = fly, s = paving.span, r = Math.min(85, 9 * s);
       F.tiles = paving.pick(F.cx, F.cz, r, 280, (x, z) => { const d = Math.hypot(x - F.cx, z - F.cz); return d < r ? d : null; });
-      F.lane = lane.pick(F.cx, F.cz, 26, 96, (x, z) => { const l = (x - F.cx) * F.dx + (z - F.cz) * F.dz, w = Math.abs((x - F.cx) * F.ax + (z - F.cz) * F.az); return w < 1.4 + lane.span * 0.7 && l > -F.half - 7 && l < F.half + 7 ? w * 0.2 + Math.abs(l) * 0.1 : null; });
+      F.lane = lane.pick(F.cx, F.cz, 32, 112, (x, z) => { const l = (x - F.cx) * F.dx + (z - F.cz) * F.dz, w = Math.abs((x - F.cx) * F.ax + (z - F.cz) * F.az); return w < 1.4 + lane.span * 0.7 && l > -F.half - 7 && l < F.half + 15 ? w * 0.2 + Math.abs(l) * 0.1 : null; });
+      const [lx, lz] = F.land[2], had = new Set(F.lane.map((q) => q.id)); F.lane.push(...lane.pick(lx, lz, 28, 124, (x, z) => { const d = Math.min(...F.land.map((p) => Math.hypot(x - p[0], z - p[1]))); return d < 10 ? d : null; }).filter((q) => !had.has(q.id))); // and where it comes down
     }
-    const along = (u) => (reduced ? 0 : clamp((u - U.meridian[1]) / (LAND - U.meridian[1])));
+    const along = (u) => (reduced ? 0 : clamp((u - U.meridian[1]) / (LAND - U.meridian[1]), 0, END));
     const mixCam = (a, b, p) => { const t = smooth(p) * 0.4 + p * p * p * (p * (p * 6 - 15) + 10) * 0.6, far = clamp((Math.hypot(a.x - b.x, a.z - b.z) - 40) / 60); return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), V: Math.exp(lerp(Math.log(a.V), Math.log(b.V), t)) * (1 + far * 0.2 * Math.sin(Math.PI * t) ** 2), tilt: lerp(a.tilt, b.tilt, t) }; };
     const drift = (k, u) => ({ ...k.cam, V: k.cam.V * (1.012 - 0.024 * clamp((u - k.u0) / (k.u1 - k.u0))) });
     const cameraAt = (u) => { const { a, b, p } = crowd.segment(u); return a === b ? drift(keys[a], u) : mixCam(drift(keys[a], u), drift(keys[b], u), p); };
@@ -149,7 +150,7 @@ export default {
       const T = reduced ? 40 : time;
       arrive = arrive == null ? (reduced || u > 0.02 ? 99 : 0) : Math.abs(u - lastU) > 0.06 ? 99 : arrive + dt * (u > 0.012 ? 7 : 1); crowd.intro = arrive; lastU = u;
       const cam = cameraAt(u), f = along(u), dive = f > 0 ? fly.at(f) : null, d = dive ? dive.d : dist(cam.V); camera.fov = dive ? dive.fov : FOV;
-      if (dive) { camera.position.set(dive.x, dive.h, dive.z); camera.lookAt(dive.tx, dive.y, dive.tz); camera.near = clamp(d * 0.02, 0.25, 4); camera.far = 2600; } else {
+      if (dive) { camera.position.set(dive.x, dive.h, dive.z); camera.rotation.set(dive.tilt - Math.PI / 2, -dive.turn, dive.roll, "YXZ"); camera.near = clamp(d * 0.02, 0.25, 4); camera.far = 2600; } else {
       camera.position.set(cam.x, d * Math.cos(cam.tilt), cam.z + d * Math.sin(cam.tilt)); camera.lookAt(cam.x, 0, cam.z); camera.near = d * 0.6; camera.far = d * 2.2; }
       camera.updateProjectionMatrix(); camera.updateMatrixWorld(); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       ground.material = dive ? M.floor : M.ground; close.visible = wide.visible = sky.visible = !!dive; UN.uAir.value.set(dive ? dive.air : 0, d + 14, 1 / 150); if (dive) UN.uBackM.value.copy(vp).invert();
@@ -163,7 +164,7 @@ export default {
       { let R = ROOF[0]; for (const r of ROOF) if (u >= r.from) R = r; if (R.at) { let i = 0; while (i < R.h.length - 2 && u >= R.h[i + 1][0]) i++; const a = R.h[i], b = R.h[i + 1], c = keys.find((k) => k.name === R.at).cam; UN.uRoof.value.set(...R.n, lerp(a[1], b[1], clamp((u - a[0]) / (b[0] - a[0]))) - (tall() ? 14 : 0), (0.0055 * 26) / Math.max(0.1, sinE)); UN.uRoofC.value.set(c.x, c.z); } else UN.uRoof.value.set(0, 1, -1e4, 1); }
       UN.uWind.value = T * 0.8; plan.trees.forEach((q, i) => { const c = keys.find((k) => k.name === q.key).cam, on = Math.hypot(c.x - cam.x, c.z - cam.z) < 105, sx = -sun.x / sun.y, sz = -sun.z / sun.y, ux = Math.cos(q.dir) * q.len, uz = Math.sin(q.dir) * q.len, det = ux * sz - uz * sx; UN.uTr.value[i].set(q.x, q.z, on ? 0.94 : 0, q.from ?? 0); UN.uTm.value[i].set(sz / det, -sx / det, -uz / det / q.s, ux / det / q.s); });
       // who is in the picture, or throws a shadow into it
-      const m = vp.elements, X = crowd.X, Y = crowd.Y, Z = crowd.Z, sl = 1.9 / sun.y, sx = -sun.x * sl, sz = -sun.z * sl, { kind, scale } = crowd.wear; for (const s of sets) s.n = 0; let nd = 0; const g = 1.05;
+      const m = vp.elements, X = crowd.X, Y = crowd.Y, Z = crowd.Z, sl = 1.9 / sun.y, sx = -sun.x * sl, sz = -sun.z * sl, { kind, scale } = crowd.wear; for (const s of sets) s.n = s.m = 0; let nd = 0; const g = 1.05;
       const live = zones.filter((q) => (q.k = Math.abs(q.w.v ?? 1)) > 0.01 && Math.abs(q.w.v) !== 0);
       for (let q0 = 0; q0 < crowd.count; q0++) {
         const i = crowd.live[q0]; let x = X[i], z = Z[i]; const y = Y[i];
@@ -174,10 +175,11 @@ export default {
         const w0 = m[3] * x + m[7] * y + m[11] * z + m[15], x0 = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w0, y0 = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w0, xs = x + sx, zs = z + sz, w1 = m[3] * xs + m[11] * zs + m[15], x1 = (m[0] * xs + m[8] * zs + m[12]) / w1, y1 = (m[1] * xs + m[9] * zs + m[13]) / w1;
         if (dive && w0 < 0.2 && w1 < 0.2) continue;
         if ((x0 > g && x1 > g) || (x0 < -g && x1 < -g) || (y0 > g && y1 > g) || (y0 < -g && y1 < -g)) continue;
-        dotPos.array[nd * 3] = x; dotPos.array[nd * 3 + 1] = y; dotPos.array[nd * 3 + 2] = z; nd++;
-        const s = i === 0 ? sets[5] : sets[kind[i]], o = s.n++ * F, a = s.data; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = crowd.W[i]; a[o + 4] = crowd.P[i]; a[o + 5] = crowd.K[i]; a[o + 6] = crowd.A[i]; a[o + 7] = Math.floor((clamp(crowd.H[i], -1.45, 1.45) + 1.5) * 20 + 0.5) + clamp(crowd.S[i]) * 0.9; a[o + 8] = scale[i] * SIZE; a[o + 9] = crowd.L[i]; a[o + 10] = crowd.E[i]; a[o + 11] = i;
+        const off = dive && i && (x - dive.x) ** 2 + (z - dive.z) ** 2 > FAR && Math.abs(x - fly.cx) + Math.abs(z - fly.cz) > 48;
+        if (!off) { dotPos.array[nd * 3] = x; dotPos.array[nd * 3 + 1] = y; dotPos.array[nd * 3 + 2] = z; nd++; }
+        const s = i === 0 ? sets[5] : sets[kind[i]], o = (off ? s.m++ : s.n++) * F, a = (off ? s.fb : s.ib).array; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = crowd.W[i]; a[o + 4] = crowd.P[i]; a[o + 5] = crowd.K[i]; a[o + 6] = crowd.A[i]; a[o + 7] = Math.floor((clamp(crowd.H[i], -1.45, 1.45) + 1.5) * 20 + 0.5) + clamp(crowd.S[i]) * 0.9; a[o + 8] = scale[i] * SIZE; a[o + 9] = crowd.L[i]; a[o + 10] = crowd.E[i]; a[o + 11] = i;
       }
-      for (const s of sets) { s.hi.instanceCount = s.lo.instanceCount = s.n; s.ib.clearUpdateRanges(); s.ib.addUpdateRange(0, s.n * F); s.ib.needsUpdate = true; }
+      for (const s of sets) { s.hi.instanceCount = s.lo.instanceCount = s.n; s.ib.clearUpdateRanges(); s.ib.addUpdateRange(0, s.n * F); s.ib.needsUpdate = true; s.far.instanceCount = s.m; if (s.m) { s.fb.clearUpdateRanges(); s.fb.addUpdateRange(0, s.m * F); s.fb.needsUpdate = true; } }
       dotGeo.setDrawRange(0, nd); dotPos.clearUpdateRanges(); dotPos.addUpdateRange(0, nd * 3); dotPos.needsUpdate = true;
       const showBars = u > 4.7, work = u > 1.8 && u < 3.1;
       begin([bars, gaps]); if (showBars) { const k = keys[5], B = k.bars; for (let b = 0; b < B.nx * B.nz; b++) { set(bars, B.x[b], crowd.barHeight(k, b, T, u) + 0.012, B.z[b], B.th); set(gaps, B.x[b], 0, B.z[b], B.th); } } end([bars, gaps]); gaps.shadow.visible = false;
@@ -185,6 +187,7 @@ export default {
 
       // sun camera wraps the visible ground
       const hi = showBars ? (dive ? 17 : 12) : work ? 13 : 2.8, c = dive && f > 0.12 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([p, q]) => [fly.cx + p * 38, fly.cz + q * 38]) : [groundAt(cam, aspect, -0.02, -0.02), groundAt(cam, aspect, 1.02, -0.02), groundAt(cam, aspect, -0.02, 1.02), groundAt(cam, aspect, 1.02, 1.02)];
+      if (f > 0.7) { const s = fly.shade, k = s.long * 1.25 * smooth((f - 0.7) / 0.3); for (const e of [-6, 6]) c.push([s.x + s.ex * k - s.ez * e, s.z + s.ez * k + s.ex * e]); } // the whole shadow of the tower
       sunCam.position.set(cam.x + sun.x * 300, sun.y * 300, cam.z + sun.z * 300); sunCam.up.set(0, 1, 0); sunCam.updateMatrix(); sunCam.lookAt(cam.x, 0, cam.z); sunCam.updateMatrix(); sunCam.updateMatrixWorld(true);
       let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9, az = 1e9, bz = -1e9;
       for (const [px, pz] of c) for (const y of showBars ? [0, dive ? 16 : 11] : work ? [0, 6] : [0]) { tmp.set(px, y, pz).applyMatrix4(sunCam.matrixWorldInverse); ax = Math.min(ax, tmp.x); bx = Math.max(bx, tmp.x); ay = Math.min(ay, tmp.y); by = Math.max(by, tmp.y); az = Math.min(az, -tmp.z); bz = Math.max(bz, -tmp.z); }
@@ -202,7 +205,7 @@ export default {
       // give way on slow machines
       if (!reduced && dt > 0.021) { if (++slow > 24 && dpr > 0.7) { slow = 0; sizeTo(Math.max(0.7, dpr * 0.85)); } } else slow = Math.max(0, slow - 0.5);
     }
-    const half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), SIZE = 1.12, PER = weak || phone ? 3 : 8;
+    const half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), SIZE = 1.12, FAR = 55 ** 2, PER = weak || phone ? 3 : 8;
 
     // the six jobs: planks, crates, cloth, paving, a pole
     const kit = [crates, planks, slabs, cloth, roll, mast, ropes], CL = cloth.geometry.attributes.position, CN = cloth.geometry.attributes.normal, CU = cloth.geometry.attributes.uv; CL.setUsage(THREE.DynamicDrawUsage); CN.setUsage(THREE.DynamicDrawUsage);
@@ -225,7 +228,7 @@ export default {
     }
     function type(u) {
       if (drill < 9 && !root.classList.contains("off")) { rehearse(u); if (drill < 9) return; }
-      for (const w of words) { const [a, b, c, d] = reduced && w.id === "meridian" ? [4.79, 4.815, 5.3, 5.4] : WIN[w.id], v = reduced ? +(u >= (a + b) / 2 && u < (c + d) / 2) : Math.min(clamp((u - a) / (b - a)), 1 - clamp((u - c) / (d - c))), out = u > (b + c) / 2, key = v * (out ? -1 : 1); if (key === w.v) continue; w.v = key; const st = w.el.style; st.visibility = v > 0.001 ? "inherit" : "hidden"; const e0 = (out ? 1 - v : v) * 130, mk = !(v > 0 && v < 1) ? "none" : out ? `linear-gradient(97deg, transparent ${e0 - 30}%, #000 ${e0}%)` : `linear-gradient(97deg, #000 ${e0 - 30}%, transparent ${e0}%)`; st.maskImage = mk; st.webkitMaskImage = mk; }
+      for (const w of words) { const [a, b, c, d] = reduced && w.id === "meridian" ? [4.79, 4.815, 5.7, 5.8] : WIN[w.id], v = reduced ? +(u >= (a + b) / 2 && u < (c + d) / 2) : Math.min(clamp((u - a) / (b - a)), 1 - clamp((u - c) / (d - c))), out = u > (b + c) / 2, key = v * (out ? -1 : 1); if (key === w.v) continue; w.v = key; const st = w.el.style; st.visibility = v > 0.001 ? "inherit" : "hidden"; const e0 = (out ? 1 - v : v) * 130, mk = !(v > 0 && v < 1) ? "none" : out ? `linear-gradient(97deg, transparent ${e0 - 30}%, #000 ${e0}%)` : `linear-gradient(97deg, #000 ${e0 - 30}%, transparent ${e0}%)`; st.maskImage = mk; st.webkitMaskImage = mk; }
     }
     function sizeTo(r) { dpr = r; renderer.setPixelRatio(r); renderer.setSize(W, H, false); }
     function resize(w, h) {
@@ -239,7 +242,7 @@ export default {
       rewind() { arrive = null; lastU = 0; },
       ahead(u) { if (keys) { paving.later(onward(u), aspect, PER, true); renderer.setRenderTarget(null); } },
       settled: async () => { await asking; },
-      dispose() { gone = true; for (const s of sets) { s.hi.dispose(); s.lo.dispose(); } for (const m of all) { m.geometry.dispose(); m.dispose(); m.shadow.dispose(); } dotGeo.dispose(); paving.dispose(); lane.dispose(); sky.geometry.dispose(); wideGeo.dispose(); close.material.dispose(); wide.material.dispose(); for (const m of Object.values(M)) m.dispose(); for (const t of [shadowRT, denRT, tCon, tConH, tNoise, tTree, UN.uWear.value]) t.dispose(); shadowRT.depthTexture?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.innerHTML = ""; root.classList.remove("cr", "cr-tall"); },
+      dispose() { gone = true; for (const s of sets) { s.hi.dispose(); s.lo.dispose(); s.far.dispose(); } for (const m of all) { m.geometry.dispose(); m.dispose(); m.shadow.dispose(); } dotGeo.dispose(); paving.dispose(); lane.dispose(); sky.geometry.dispose(); wideGeo.dispose(); close.material.dispose(); wide.material.dispose(); for (const m of Object.values(M)) m.dispose(); for (const t of [shadowRT, denRT, tCon, tConH, tNoise, tTree, UN.uWear.value]) t.dispose(); shadowRT.depthTexture?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.innerHTML = ""; root.classList.remove("cr", "cr-tall"); },
     };
   },
 };

@@ -121,24 +121,22 @@ const RINGS = [
   [0.98, ["ship", "cloud", "boxes", "lamp"]],
 ], WALK = new Set(["carrier", "trolley", "robotC", "robotB", "plan", "beam", "helper", "drawer", "ship"]);
 
-const SEEN = PI / 18; // where the camera stands
-
-// The figures of all rings. pose() stands them up on the lifted ring and moves them round it.
+// The figures of all rings. pose() stands them up on the lifted ring, looking towards face[ring].
 export async function buildFigures(st, rings, breathe) {
   const group = new THREE.Group(), mat = st.mat("figure", { tint: true, through: 0.12, tooth: 1.6 }), geos = new Map(), all = [];
   for (const [k, [size, names]] of RINGS.entries()) {
     const r = k === 5 ? 0.205 : rings[k].z + (k ? 0 : -0.01);
     all.push({ r, way: k % 2 ? -1 : 1, list: names.map((name, i) => { const id = name + size; if (!geos.has(id)) geos.set(id, S[name]().done(size)); const m = mesh(geos.get(id), mat); m.visible = false; group.add(m); return { m, a: (i / names.length) * 2 * PI, walk: WALK.has(name), n: i }; }) }); await breathe?.();
   }
-  const rot = new THREE.Matrix4(), tip = new THREE.Matrix4(), size = new THREE.Vector3();
-  return { group, pose(lift, top, turn, step) {
+  const rot = new THREE.Matrix4(), tip = new THREE.Matrix4(), size = new THREE.Vector3(), face = new Float32Array(6).fill(PI / 18);
+  return { group, face, pose(lift, top) {
     all.forEach(({ r, way, list }, k) => { const v = lift[k];
       for (const f of list) {
         const up = clamp(v * 1.7 - 0.5 - 0.2 * rnd(f.n + k * 9)); f.m.visible = up > 0.004; if (!f.m.visible) continue;
-        const a = f.a - way * turn, e = smooth(up), over = e + 0.1 * Math.sin(up * PI) * up, x = Math.cos(a) * r, z = Math.sin(a) * r, hop = f.walk ? Math.abs(Math.sin(step * 9 + f.n * 2)) * 0.012 : 0;
+        const a = f.a, e = smooth(up), over = e + 0.1 * Math.sin(up * PI) * up, x = Math.cos(a) * r, z = Math.sin(a) * r;
         // it folds up from the ring; outwards is the way of the ring's radius
-        rot.makeRotationY(f.walk ? (way > 0 ? PI - a : -a) : SEEN + Math.sin(PI / 2 - a - SEEN)); tip.makeRotationAxis(size.set(-Math.sin(a), 0, Math.cos(a)), (1 - over) * 1.25);
-        f.m.matrix.multiplyMatrices(tip, rot).scale(size.set(0.6 + 0.4 * e, Math.max(0.02, over), 0.6 + 0.4 * e)).setPosition(x, top[k] + hop, z); f.m.matrixWorldNeedsUpdate = true;
+        rot.makeRotationY(f.walk ? (way > 0 ? PI - a : -a) : face[k] + Math.sin(PI / 2 - a - face[k])); tip.makeRotationAxis(size.set(-Math.sin(a), 0, Math.cos(a)), (1 - over) * 1.25);
+        f.m.matrix.multiplyMatrices(tip, rot).scale(size.set(0.6 + 0.4 * e, Math.max(0.02, over), 0.6 + 0.4 * e)).setPosition(x, top[k], z); f.m.matrixWorldNeedsUpdate = true;
       } });
   } };
 }

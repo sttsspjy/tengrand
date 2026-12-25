@@ -159,7 +159,7 @@ export function materials(U, { find, soft }) {
     fragmentShader: `void main(){ vec2 d=gl_PointCoord*2.-1.; float r=dot(d,d); gl_FragColor=vec4((exp(-r*30.)*1.5+exp(-r*4.)*.42)*step(r,1.),0.,0.,1.); }`, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   // LOW: the same ground seen along the surface, with more samples in the direction it is squeezed and the coarse picture far out
   const [ground, floor] = [{}, { LOW: 1 }].map((low) => new THREE.ShaderMaterial({ uniforms: U, defines: { ...defines, ...low }, vertexShader: /* glsl */`
-      attribute vec3 iT; uniform float uSpan; varying vec2 vP; varying vec3 vT; void main(){ vT=vec3(position.xz,iT.z); vP=iT.xy+position.xz*uSpan; gl_Position=projectionMatrix*viewMatrix*vec4(vP.x,0.,vP.y,1.); }`,
+      attribute vec3 iT; uniform float uSpan; varying vec2 vP; varying vec3 vT; void main(){ vT=vec3(position.xz,iT.z); vP=iT.xy+position.xz*uSpan; gl_Position=projectionMatrix*viewMatrix*vec4(vP.x,modelMatrix[3].y,vP.y,1.); }`,
     fragmentShader: "precision highp sampler2DArray;" + LIGHT + /* glsl */`
       varying vec2 vP; varying vec3 vT; uniform sampler2DArray tTile; uniform sampler2D tFar; uniform vec4 uFarR; uniform vec3 uTex, uFall, uStone; uniform float uSpan;
       void main(){ vec3 P=vec3(vP.x,0.,vP.y); vec4 t; float dy=dFdy(vP.y)*.25;

@@ -13,6 +13,8 @@ const PI = Math.PI, R = PI / 180, W = 2.35, Z0 = -2.15, Z1 = 2.15; // page width
 const PL = 0.024, PP = 0.026, HB = 0.2, BT = 0.04, LIP = 0.055; // a leaf is two sheets of stock pasted together; pitch in the block; half the book; the cover board
 const blue = "#2c40cf", pink = "#ff5257", white = "#f1f1ef", navy = "#0d1346";
 const PAGES = [white, pink, white, pink, white, pink, white, pink, pink], RINGS = ["#ff9c9a", "#ffb0ad", "#ffc4c1", "#fbd6d3", "#f5e5e3", white];
+// The camera goes once round the book, a sixth of the way for every skill; the table changes its blue a little each time.
+const ROUND = PI / 3, FOLLOW = 0.5, TABLE = ["#2c40cf", "#2456d2", "#186bc6", "#137aa8", "#2360ac", "#2b3a94"];
 const LIGHT = { sun: [1.0, 0.95, 0.77], sunK: 1.34, sky: [0.57, 0.63, 1.1], skyK: 0.34, fill: [1, 0.86, 0.84], fillK: 0.1, tint: "#eef0ff", around: [0.42, 0.46, 1.35], belowK: 0.42 };
 const CAMS = { wide: { t: [0, 0.45, 0], az: 10, el: 41, d: 9.7, s: [0.38, 0.0], sun: [-66, 24] }, tall: { t: [0, 0.4, 0], az: 10, el: 36, d: 17.6, s: [0, 0.47], sun: [-66, 24] } }; // one long lens, shifted instead of tilted
 
@@ -39,7 +41,7 @@ export default {
     const boards = [0, 1].map(() => { const m = mesh(sheet(poly(rect(0, -Z1 - LIP, W + LIP, -Z0 + LIP)), { t: BT }), st.mat("cover", { crease: 0 })); st.scene.add(m); return m; });
     const spine = mesh(box(0.05, 0.004, Z1 - Z0 - 0.05), st.mat("spine")); st.scene.add(spine); // binding cloth under the fold, so no light comes up through it
     const rings = buildRings(st); st.scene.add(rings.group); rings.group.position.set(0, PL / 2, 0);
-    const figures = await buildFigures(st, rings.rings, breathe); rings.group.add(figures.group); let turn = 0, step = 0, idle = 0;
+    const figures = await buildFigures(st, rings.rings, breathe); rings.group.add(figures.group); let orbit = 0, idle = 0;
     let portrait = null;
     const lay = () => { // two stacks of leaves, left and right of the fold
       const p = height > width; if (p === portrait) return; portrait = p; const sq = p ? 0.884 : 1, dz = p ? -0.25 : 0;
@@ -51,12 +53,15 @@ export default {
     const pg = (j) => (j < 8 && PAGES[j]) || PAGES[(j & 1) + (j < 0 ? 0 : 6)];
     st.setColours((name) => { if (name === "table") return [blue]; if (name === "cover") return [pink, pink, null, 0.12]; if (name === "spine") return [navy, navy]; if (name === "figure") return [white]; if (name === "spring") return [blue, blue]; if (name.startsWith("ring")) return [RINGS[+name[4]]]; const j = +name.slice(4); return [pg(j), pg(j + 1), pg(j), 0.14, pg(j + 1)]; });
     { const l = LIGHT, u = st.u, mul = (c, k) => new THREE.Color().setRGB(...c).multiplyScalar(k); u.uSunCol.value.copy(mul(l.sun, l.sunK)); u.uSky.value.copy(mul(l.sky, l.skyK)); u.uAround.value.copy(mul(l.around, l.skyK)); u.uFill.value.copy(mul(l.fill, l.fillK)); u.uBelow.value.copy(new THREE.Color(PAGES[3]).lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(l.belowK)); st.grade.uniforms.uShadowTint.value.set(l.tint); }
-    const bases = RINGS.map((c) => new THREE.Color(c)), accent = new THREE.Color(blue);
+    const bases = RINGS.map((c) => new THREE.Color(c)), tables = TABLE.map((c) => new THREE.Color(c)), accent = tables[0].clone(), cloth = [st.mat("table"), st.mat("spring")], fill = st.u.uFillDir.value.clone(), UP = V(0, 1, 0);
+    const dye = () => { for (const m of cloth) for (const n of ["uFront", "uBack"]) m.uniforms[n].value.copy(accent); };
 
     const hand = { x: 0.5, y: 0.5 }, lift = new Float32Array(6), sunDir = V(), focus = V(0, 0.3, 0); let auto = -1, pick = null;
+    const C0 = () => CAMS[portrait ? "tall" : "wide"];
     const place = () => {
-      const C = CAMS[portrait ? "tall" : "wide"], c = st.camera; let d = C.d, [sx, sy] = C.s; if (!portrait) { const f = Math.max(1, (1.62 * height) / width), q = 1 - 1 / f; d *= f; sx += Math.sign(sx) * q * 0.3; } // narrower windows step back instead of cropping
-      const az = C.az * R, el = C.el * R; c.aspect = width / height; c.position.set(C.t[0] + Math.sin(az) * Math.cos(el) * d, C.t[1] + Math.sin(el) * d, C.t[2] + Math.cos(az) * Math.cos(el) * d); c.up.set(0, 1, 0); c.lookAt(...C.t); c.updateProjectionMatrix();
+      const C = C0(), c = st.camera; let d = C.d, [sx, sy] = C.s; if (!portrait) { const f = Math.max(1, (1.62 * height) / width), q = 1 - 1 / f; d *= f; sx += Math.sign(sx) * q * 0.3; } // narrower windows step back instead of cropping
+      const az = C.az * R + orbit, el = C.el * R; { const q = 0.5 - 0.5 * Math.cos(4 * az); if (portrait) sy += 0.03 + 0.075 * q; else sx += 0.12 * q * q / Math.max(1, (1.62 * height) / width) ** 3; d *= 1 + 0.035 * q * q; } // while a corner of the book points at the words, the picture gives way
+      c.aspect = width / height; c.position.set(C.t[0] + Math.sin(az) * Math.cos(el) * d, C.t[1] + Math.sin(el) * d, C.t[2] + Math.cos(az) * Math.cos(el) * d); c.up.set(0, 1, 0); c.lookAt(...C.t); c.updateProjectionMatrix();
       c.projectionMatrix.elements[8] = -sx; c.projectionMatrix.elements[9] = -sy; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); c.updateMatrixWorld();
     };
     // ---- the list ----
@@ -73,20 +78,23 @@ export default {
     const fit = () => { const shown = Math.min(devicePixelRatio || 1, portrait ? 2 : 1.5), px = strong ? Math.max(1.5, shown) : phone ? Math.max(1.5, Math.min(shown, 1.75)) : weak ? shown * 0.9 : shown; st.resize(width, height, shown, px, strong ? px : px * (weak ? 0.62 : 0.7) * k); place(); dirty = true; };
     const resize = (w, h) => { width = w; height = h; lay(); fit(); measure(); };
     await ready; await breathe(); resize(width, height); rings.pose({ lift, accent, bases }); sunDir.set(-0.5, 0.5, 0.7).normalize(); st.setSun(sunDir, focus, 3.4);
-    await st.renderer.compileAsync(st.scene, st.camera); await breathe(); figures.pose(new Float32Array(6).fill(1), rings.top, 0, 0); st.render(); figures.pose(lift, rings.top, 0, 0); st.fresh = true; // every figure once, so none is sent to the chip later
+    await st.renderer.compileAsync(st.scene, st.camera); await breathe(); figures.pose(new Float32Array(6).fill(1), rings.top); st.render(); figures.pose(lift, rings.top); st.fresh = true; // every figure once, so none is sent to the chip later
     return {
       resize,
       frame(u, time, dt, pointer) {
         const now = Math.floor(clamp((u - 3.1) / 0.8, 0, 0.9999) * 6); if (now !== auto) { auto = now; pick = null; } const on = pick ?? auto, first = st.fresh, ke = first || reduced ? 1 : 1 - Math.exp(-dt * 4.5); let moving = false, sway = false;
-        for (let i = 0; i < 6; i++) { const want = +(i === on); if (lift[i] === want) continue; lift[i] += (want - lift[i]) * ke; if (Math.abs(want - lift[i]) < 0.0015) lift[i] = want; moving = true; }
+        for (let i = 0; i < 6; i++) { const want = +(i === on); if (lift[i] === want) continue;
+          if (want && lift[i] < 0.02) figures.face[i] = C0().az * R + (reduced ? 0 : i === auto ? (i + 0.5) * ROUND + idle * 0.035 : orbit); // a ring that opens turns its figures to where it will be read from
+          lift[i] += (want - lift[i]) * ke; if (Math.abs(want - lift[i]) < 0.0015) lift[i] = want; moving = true; }
         // the hand moves the lamp
         const e = 1 - Math.exp(-dt * 3.2), hx = pointer.active && lamp && !reduced ? pointer.x : 0.5, hy2 = pointer.active && lamp && !reduced ? pointer.y : 0.5; if (Math.abs(hx - hand.x) + Math.abs(hy2 - hand.y) > 0.0015) { hand.x += (hx - hand.x) * e; hand.y += (hy2 - hand.y) * e; sway = true; }
-        // the figures go round as the page moves on, and slowly by themselves where the machine can afford it
-        if (strong && !reduced) { idle += dt; moving = true; } const to = reduced ? 0 : (u - 3.1) * 7 + idle * 0.07; if (Math.abs(to - turn) > 1e-5) moving = true; step += Math.abs(to - turn); turn = to;
+        // the camera goes round as the page moves on, and slowly by itself where the machine can afford it
+        if (strong && !reduced) { idle += dt; moving = true; } const to = reduced ? 0 : ((u - 3.1) / 0.8) * 6 * ROUND + idle * 0.035; if (Math.abs(to - orbit) > 1e-5) { orbit = to; place(); moving = true; }
+        { let far = 0; for (const n of ["r", "g", "b"]) { const d = tables[on][n] - accent[n]; far = Math.max(far, Math.abs(d)); accent[n] += d * (first || reduced ? 1 : 1 - Math.exp(-dt * 2.6)); } if (far > 0.002) moving = true; else accent.copy(tables[on]); dye(); }
         list(on, dt); const rests = u === seen; seen = u; if (!moving && !sway && !dirty && !(rough && rests)) return;
         slow = dt > 0.021 && !first ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 16 && !strong && k > 0.7) { k *= 0.87; slow = 0; fit(); } // gives way on slow machines
-        const C = CAMS[portrait ? "tall" : "wide"], sa = (C.sun[0] + (hand.x - 0.5) * 22) * R, se = (C.sun[1] - (hand.y - 0.5) * 9) * R; sunDir.set(Math.sin(sa) * Math.cos(se), Math.sin(se), Math.cos(sa) * Math.cos(se));
-        rings.pose({ lift, accent, bases }); figures.pose(lift, rings.top, turn, step); st.setSun(sunDir, focus, 3.4); rough = (moving || sway) && !first; st.render(rough); dirty = false; // sharp again as soon as everything rests
+        const C = C0(), sa = (C.sun[0] + (hand.x - 0.5) * 22) * R + orbit * FOLLOW, se = (C.sun[1] - (hand.y - 0.5) * 9) * R; sunDir.set(Math.sin(sa) * Math.cos(se), Math.sin(se), Math.cos(sa) * Math.cos(se));
+        st.u.uFillDir.value.copy(fill).applyAxisAngle(UP, orbit); rings.pose({ lift, accent, bases }); figures.pose(lift, rings.top); st.setSun(sunDir, focus, 3.4); rough = (moving || sway) && !first; st.render(rough); dirty = false; // sharp again as soon as everything rests
       },
       dispose() { st.dispose(); root.classList.remove("w-paper"); },
     };
